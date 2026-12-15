@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 from flask import Flask, jsonify, request
 
@@ -20,6 +21,7 @@ def create_app(config_class: type[Config] = Config) -> Flask:
 
     # Ensure instance directory exists for SQLite and runtime artifacts
     Path(app.instance_path).mkdir(parents=True, exist_ok=True)
+    _configure_logging(app)
 
     # Initialize backend location and routing services
     from ridecompare.services.location_service import LocationService
@@ -58,6 +60,23 @@ def create_app(config_class: type[Config] = Config) -> Flask:
 
     _register_error_handlers(app)
     return app
+
+
+def _configure_logging(app: Flask) -> None:
+    """Configure RideCompare package logging so route diagnostics appear in the Flask terminal."""
+    if app.testing:
+        return
+    pkg_logger = logging.getLogger("ridecompare")
+    if pkg_logger.level == logging.NOTSET or pkg_logger.level > logging.INFO:
+        pkg_logger.setLevel(logging.INFO)
+    if not pkg_logger.handlers:
+        handler = logging.StreamHandler()
+        handler.setLevel(logging.INFO)
+        handler.setFormatter(
+            logging.Formatter("[%(asctime)s] %(levelname)s %(name)s: %(message)s")
+        )
+        pkg_logger.addHandler(handler)
+        pkg_logger.propagate = False
 
 
 def _register_error_handlers(app: Flask) -> None:

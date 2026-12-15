@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from pathlib import Path
 import shutil
 import subprocess
@@ -10,7 +11,7 @@ import unittest
 from unittest.mock import MagicMock, patch
 
 from ridecompare import create_app
-from ridecompare.config import GoogleMapsTestingConfig
+from ridecompare.config import Config, GoogleMapsTestingConfig
 from ridecompare.services.route_similarity import (
     compare_routes,
     deduplicate_routes,
@@ -586,6 +587,74 @@ vm.runInNewContext(fs.readFileSync({json.dumps(str(app_js_path))}, 'utf8'), sand
         )
         self.assertEqual(proc.returncode, 0, msg=f"stderr={proc.stderr}\nstdout={proc.stdout}")
         self.assertIn("FRONTEND_OK", proc.stdout)
+
+    def test_real_google_fixture_rohini_to_agra_and_mumbai_to_pune(self) -> None:
+        fixture_path = Path(__file__).resolve().parent / "fixtures" / "google_routes_real_fixture.json"
+        fixtures = json.loads(fixture_path.read_text(encoding="utf-8"))
+
+        # 1. Rohini -> Agra: Noida-Greater Noida Expy (~85% overlap) and NH 44 (~10% overlap) are distinct
+        with patch.object(
+            self.app.extensions["routing_service"]._session,
+            "post",
+            return_value=_mock_response(200, fixtures["rohini_to_agra"]),
+        ):
+            with self.assertLogs("ridecompare.routing.similarity", level="INFO") as rohini_logs:
+                resp1 = self.client.post(
+                    "/api/routes",
+                    json={
+                        "pickup": {"latitude": 28.7041, "longitude": 77.1025},
+                        "destination": {"latitude": 27.1767, "longitude": 78.0081},
+                    },
+                )
+        self.assertEqual(resp1.status_code, 200)
+        r1 = resp1.get_json()["route"]
+        self.assertEqual(r1["summary"], "Yamuna Expy")
+        self.assertEqual(len(r1["alternatives"]), 2)
+        self.assertTrue(any("decision=RETAIN" in line for line in rohini_logs.output))
+
+        # 2. Mumbai -> Pune: NH 48 variant (>90% overlap) is removed; NH 65 (~78% overlap) is retained
+        with patch.object(
+            self.app.extensions["routing_service"]._session,
+            "post",
+            return_value=_mock_response(200, fixtures["mumbai_to_pune"]),
+        ):
+            with self.assertLogs("ridecompare.routing.similarity", level="INFO") as mumbai_logs:
+                resp2 = self.client.post(
+                    "/api/routes",
+                    json={
+                        "pickup": {"latitude": 19.0760, "longitude": 72.8777},
+                        "destination": {"latitude": 18.5204, "longitude": 73.8567},
+                    },
+                )
+        self.assertEqual(resp2.status_code, 200)
+        r2 = resp2.get_json()["route"]
+        self.assertEqual(len(r2["alternatives"]), 1)
+        self.assertIn("NH 65", r2["alternatives"][0]["summary"])
+        self.assertTrue(any("decision=REMOVE" in line for line in mumbai_logs.output))
+        self.assertTrue(any("decision=RETAIN" in line for line in mumbai_logs.output))
+
+    def test_non_testing_app_configures_package_info_logging_for_flask_terminal(self) -> None:
+        class DevLikeConfig(Config):
+            TESTING = False
+            DEBUG = False
+            DATABASE_PATH = ":memory:"
+
+        pkg_logger = logging.getLogger("ridecompare")
+        orig_level = pkg_logger.level
+        orig_handlers = list(pkg_logger.handlers)
+        orig_propagate = pkg_logger.propagate
+        try:
+            pkg_logger.handlers.clear()
+            pkg_logger.setLevel(logging.NOTSET)
+            create_app(DevLikeConfig)
+            self.assertLessEqual(pkg_logger.getEffectiveLevel(), logging.INFO)
+            self.assertGreaterEqual(len(pkg_logger.handlers), 1)
+        finally:
+            pkg_logger.handlers.clear()
+            for h in orig_handlers:
+                pkg_logger.addHandler(h)
+            pkg_logger.setLevel(orig_level)
+            pkg_logger.propagate = orig_propagate
 
 
 if __name__ == "__main__":
