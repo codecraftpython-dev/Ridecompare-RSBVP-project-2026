@@ -7,6 +7,7 @@ from flask import Blueprint, current_app, jsonify, request
 
 from ridecompare.services.fare_service import FareValidationError
 from ridecompare.services.geo_validation import CoordinateValidationError, parse_coordinate_point
+from ridecompare.services.recommendation_service import RecommendationValidationError
 from ridecompare.services.location_service import (
     LocationProviderError,
     LocationTimeoutError,
@@ -349,3 +350,66 @@ def compare_fares():
         response_payload["route"] = route_info
 
     return jsonify(response_payload), 200
+
+
+@api_bp.post("/recommend")
+def recommend_rides():
+    """Rank provider-route candidates for a selected vehicle using multi-factor scoring."""
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return _api_error("Validation Error", "Request body must be a valid JSON object.", 400)
+
+    vehicle = payload.get("vehicle")
+    if vehicle is None and "vehicle_category" in payload:
+        vehicle = payload.get("vehicle_category")
+    demand_multiplier = payload.get("demand_multiplier")
+
+    routes_input = payload.get("routes")
+    if routes_input is None and ("pickup" in payload or "destination" in payload):
+        try:
+            p_lat, p_lon = parse_coordinate_point(payload.get("pickup"), label="pickup")
+            d_lat, d_lon = parse_coordinate_point(payload.get("destination"), label="destination")
+        except CoordinateValidationError as exc:
+            return _api_error("Validation Error", str(exc), 400)
+
+        routing_service = current_app.extensions["routing_service"]
+        try:
+            route_data = routing_service.get_route(p_lat, p_lon, d_lat, d_lon)
+        except RouteValidationError as exc:
+            return _api_error("Validation Error", str(exc), 400)
+        except RouteNotFoundError as exc:
+            return _api_error("Route Not Found", str(exc), 404)
+        except RouteTimeoutError as exc:
+            return _api_error("Gateway Timeout", str(exc), 504)
+        except RouteProviderError as exc:
+            return _api_error("Bad Gateway", str(exc), 502)
+
+        routes_input = [
+            {
+                "route_index": 0,
+                "route_name": route_data.get("summary") or "Primary Route",
+                "distance_km": route_data["distance_km"],
+                "duration_minutes": route_data["duration_minutes"],
+            }
+        ]
+        for idx, alt in enumerate(route_data.get("alternative_routes", []), start=1):
+            routes_input.append(
+                {
+                    "route_index": idx,
+                    "route_name": alt.get("summary") or f"Alternative {idx}",
+                    "distance_km": alt["distance_km"],
+                    "duration_minutes": alt["duration_minutes"],
+                }
+            )
+
+    recommendation_service = current_app.extensions["recommendation_service"]
+    try:
+        result = recommendation_service.recommend(
+            routes=routes_input,
+            vehicle=vehicle,
+            demand_multiplier=demand_multiplier,
+        )
+    except RecommendationValidationError as exc:
+        return _api_error("Validation Error", str(exc), 400)
+
+    return jsonify({"status": "success", **result}), 200

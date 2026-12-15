@@ -546,6 +546,12 @@ const sandbox = {{
         }}),
       }};
     }}
+    if (url === '/api/recommend') {{
+      return {{
+        ok: true, status: 200,
+        json: async () => ({{ status: 'success', rankings: [] }}),
+      }};
+    }}
     throw new Error('Unexpected fetch: ' + url);
   }},
 }};

@@ -42,6 +42,24 @@
   const allCombinationsTbody = document.getElementById("all-combinations-tbody");
   const combinationsMeta = document.getElementById("combinations-meta");
 
+  const recCheapestCard = document.getElementById("rec-cheapest-card");
+  const recCheapestBadge = document.getElementById("rec-cheapest-badge");
+  const recCheapestTitle = document.getElementById("rec-cheapest-title");
+  const recCheapestMeta = document.getElementById("rec-cheapest-meta");
+  const recCheapestReason = document.getElementById("rec-cheapest-reason");
+
+  const recFastestCard = document.getElementById("rec-fastest-card");
+  const recFastestBadge = document.getElementById("rec-fastest-badge");
+  const recFastestTitle = document.getElementById("rec-fastest-title");
+  const recFastestMeta = document.getElementById("rec-fastest-meta");
+  const recFastestReason = document.getElementById("rec-fastest-reason");
+
+  const recBestCard = document.getElementById("rec-best-card");
+  const recBestBadge = document.getElementById("rec-best-badge");
+  const recBestTitle = document.getElementById("rec-best-title");
+  const recBestMeta = document.getElementById("rec-best-meta");
+  const recBestReason = document.getElementById("rec-best-reason");
+
   const mapEmptyOverlay = document.getElementById("map-empty-overlay");
   const mapLoadingOverlay = document.getElementById("map-loading-overlay");
   const mapErrorOverlay = document.getElementById("map-error-overlay");
@@ -518,7 +536,7 @@
     await renderRouteOnMap();
     renderAlternativesBar();
     showFormFeedback(formatRouteFeedback(state.routes[idx], idx), "info");
-    await compareFaresForActiveRoute();
+    await Promise.all([compareFaresForActiveRoute(), recommendForAvailableRoutes()]);
   }
 
   function renderAlternativesBar() {
@@ -810,11 +828,12 @@
       renderAlternativesBar();
 
       showFormFeedback(formatRouteFeedback(primary, 0), "info");
-      await compareFaresForActiveRoute();
+      await Promise.all([compareFaresForActiveRoute(), recommendForAvailableRoutes()]);
     } catch (error) {
       state.routes = [];
       state.lastComparison = null;
       resetFareComparisonUi();
+      resetRecommendationsUi();
       updateRouteMetrics(null);
       if (alternativesBar) alternativesBar.hidden = true;
       const message = error.message || "Unable to fetch road route.";
@@ -1039,6 +1058,142 @@
   }
 
   /* -------------------------------------------------------
+     Recommendation Flow (POST /api/recommend)
+  ------------------------------------------------------- */
+  function resetRecommendationsUi() {
+    if (recCheapestCard) recCheapestCard.classList.remove("rec-active");
+    if (recFastestCard) recFastestCard.classList.remove("rec-active");
+    if (recBestCard) recBestCard.classList.remove("rec-active");
+    if (recCheapestBadge) recCheapestBadge.hidden = true;
+    if (recFastestBadge) recFastestBadge.hidden = true;
+    if (recBestBadge) recBestBadge.hidden = true;
+
+    if (recCheapestTitle) recCheapestTitle.textContent = "Select a route to rank options";
+    if (recCheapestMeta) recCheapestMeta.textContent = "Evaluates all distinct routes × 3 provider models";
+    if (recCheapestReason) recCheapestReason.textContent = "";
+
+    if (recFastestTitle) recFastestTitle.textContent = "Select a route to rank options";
+    if (recFastestMeta) recFastestMeta.textContent = "Uses Google Routes API estimated durations";
+    if (recFastestReason) recFastestReason.textContent = "";
+
+    if (recBestTitle) recBestTitle.textContent = "Select a route to rank options";
+    if (recBestMeta) recBestMeta.textContent = "62.5% price · 37.5% travel time (availability unverified)";
+    if (recBestReason) recBestReason.textContent = "";
+  }
+
+  function setRecommendationsLoadingState() {
+    if (recCheapestTitle) recCheapestTitle.textContent = "Calculating cheapest option...";
+    if (recFastestTitle) recFastestTitle.textContent = "Evaluating fastest route...";
+    if (recBestTitle) recBestTitle.textContent = "Scoring multi-factor options...";
+    if (recCheapestReason) recCheapestReason.textContent = "";
+    if (recFastestReason) recFastestReason.textContent = "";
+    if (recBestReason) recBestReason.textContent = "";
+  }
+
+  function renderRecommendations(data) {
+    if (!data || !data.cheapest || !data.fastest || !data.best_overall) return;
+
+    const c = data.cheapest;
+    if (recCheapestCard) recCheapestCard.classList.add("rec-active");
+    if (recCheapestBadge) {
+      recCheapestBadge.textContent = c.is_tied ? `Tied (${c.tied_options.length})` : c.vehicle_name;
+      recCheapestBadge.hidden = false;
+    }
+    if (recCheapestTitle) {
+      recCheapestTitle.textContent = c.is_tied
+        ? `${c.tied_options.map((t) => t.provider_name).join(" / ")} · ${c.vehicle_name} — ${formatInr(c.estimated_fare)}`
+        : `${c.provider_name} · ${c.vehicle_name} — ${formatInr(c.estimated_fare)}`;
+    }
+    if (recCheapestMeta) {
+      recCheapestMeta.textContent =
+        `via ${c.route_name} · ${Number(c.distance_km).toFixed(2)} km · ` +
+        `${Number(c.duration_minutes).toFixed(1)} min`;
+    }
+    if (recCheapestReason) recCheapestReason.textContent = c.explanation || "";
+
+    const f = data.fastest;
+    if (recFastestCard) recFastestCard.classList.add("rec-active");
+    if (recFastestBadge) {
+      recFastestBadge.textContent = f.is_tied ? `Tied (${f.tied_routes.length})` : f.vehicle_name;
+      recFastestBadge.hidden = false;
+    }
+    if (recFastestTitle) {
+      recFastestTitle.textContent = f.is_tied
+        ? `${f.tied_routes.map((r) => r.route_name).join(" / ")} — ${Number(f.duration_minutes).toFixed(1)} min`
+        : `${f.route_name} — ${Number(f.duration_minutes).toFixed(1)} min`;
+    }
+    if (recFastestMeta) {
+      const providerNames = Array.isArray(f.provider_models)
+        ? f.provider_models.map((p) => p.provider_name).join(", ")
+        : "";
+      recFastestMeta.textContent =
+        `${Number(f.distance_km).toFixed(2)} km · ${f.vehicle_name}: ${providerNames}`;
+    }
+    if (recFastestReason) recFastestReason.textContent = f.explanation || "";
+
+    const b = data.best_overall;
+    if (recBestCard) recBestCard.classList.add("rec-active");
+    if (recBestBadge) {
+      recBestBadge.textContent = `Score ${Number(b.scores.weighted_score).toFixed(4)}`;
+      recBestBadge.hidden = false;
+    }
+    if (recBestTitle) {
+      recBestTitle.textContent = b.is_tied
+        ? `${b.tied_options.map((t) => t.provider_name).join(" / ")} · ${b.vehicle_name} — ${formatInr(b.estimated_fare)}`
+        : `${b.provider_name} · ${b.vehicle_name} — ${formatInr(b.estimated_fare)}`;
+    }
+    if (recBestMeta) {
+      recBestMeta.textContent =
+        `via ${b.route_name} · ${Number(b.distance_km).toFixed(2)} km · ` +
+        `${Number(b.duration_minutes).toFixed(1)} min · P=${Number(b.scores.normalized_price).toFixed(2)}, ` +
+        `T=${Number(b.scores.normalized_duration).toFixed(2)}`;
+    }
+    if (recBestReason) recBestReason.textContent = b.explanation || "";
+  }
+
+  async function recommendForAvailableRoutes() {
+    if (!Array.isArray(state.routes) || !state.routes.length) return;
+
+    const validatedDemand = readValidatedDemandMultiplier();
+    if (validatedDemand === null) {
+      showFareFeedback("Demand multiplier must be between 1.0 and 2.0.", "error");
+      return;
+    }
+
+    setRecommendationsLoadingState();
+
+    const routeCandidates = state.routes.map((route, idx) => ({
+      route_index: idx,
+      route_name: route.summary || (idx === 0 ? "Primary Route" : `Alternative ${idx}`),
+      distance_km: route.distance_km,
+      duration_minutes: route.duration_minutes,
+    }));
+
+    try {
+      const response = await fetch("/api/recommend", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({
+          routes: routeCandidates,
+          vehicle: getSelectedVehicleId(),
+          demand_multiplier: validatedDemand,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok || data.status !== "success") {
+        throw new Error(data.message || `Recommendation failed (HTTP ${response.status}).`);
+      }
+      renderRecommendations(data);
+    } catch (error) {
+      resetRecommendationsUi();
+      showFareFeedback(error.message || "Unable to compute ride recommendations.", "error");
+    }
+  }
+
+  /* -------------------------------------------------------
      Wire Compare Page Controls
   ------------------------------------------------------- */
   if (compareForm) {
@@ -1109,6 +1264,7 @@
           const activeRoute = state.routes[state.activeRouteIndex];
           showFormFeedback(formatRouteFeedback(activeRoute, state.activeRouteIndex), "info");
           compareFaresForActiveRoute();
+          recommendForAvailableRoutes();
         }
       });
     });
@@ -1118,6 +1274,7 @@
         syncDemandMultiplierUi(demandRangeInput.value);
         if (state.routes.length > 0) {
           compareFaresForActiveRoute();
+          recommendForAvailableRoutes();
         }
       });
 
@@ -1132,6 +1289,7 @@
           const activeRoute = state.routes[state.activeRouteIndex];
           showFormFeedback(formatRouteFeedback(activeRoute, state.activeRouteIndex), "info");
           compareFaresForActiveRoute();
+          recommendForAvailableRoutes();
         }
       });
     }

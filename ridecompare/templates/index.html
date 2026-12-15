@@ -267,19 +267,36 @@
 
       <div id="fare-feedback" class="alert-box" role="status" aria-live="polite" hidden></div>
 
-      <div class="recommendation-strip" aria-label="Recommendation categories">
-        <div class="rec-slot">
-          <span class="rec-tag rec-cheapest">Cheapest Ride</span>
-          <span class="rec-value">Awaiting ranking engine (Milestone 6)</span>
-        </div>
-        <div class="rec-slot">
-          <span class="rec-tag rec-fastest">Fastest Ride</span>
-          <span class="rec-value">Awaiting ranking engine (Milestone 6)</span>
-        </div>
-        <div class="rec-slot">
-          <span class="rec-tag rec-best">Best Overall</span>
-          <span class="rec-value">Awaiting multi-factor scoring (Milestone 6)</span>
-        </div>
+      <div id="recommendation-strip" class="recommendation-strip" aria-label="Recommendation categories">
+        <article id="rec-cheapest-card" class="rec-slot">
+          <div class="rec-slot-head">
+            <span class="rec-tag rec-cheapest">Cheapest Ride</span>
+            <span id="rec-cheapest-badge" class="badge badge-neutral" hidden></span>
+          </div>
+          <strong id="rec-cheapest-title" class="rec-primary">Select a route to rank options</strong>
+          <span id="rec-cheapest-meta" class="rec-meta">Evaluates all distinct routes &times; 3 provider models</span>
+          <p id="rec-cheapest-reason" class="rec-reason"></p>
+        </article>
+
+        <article id="rec-fastest-card" class="rec-slot">
+          <div class="rec-slot-head">
+            <span class="rec-tag rec-fastest">Fastest Route</span>
+            <span id="rec-fastest-badge" class="badge badge-neutral" hidden></span>
+          </div>
+          <strong id="rec-fastest-title" class="rec-primary">Select a route to rank options</strong>
+          <span id="rec-fastest-meta" class="rec-meta">Uses Google Routes API estimated durations</span>
+          <p id="rec-fastest-reason" class="rec-reason"></p>
+        </article>
+
+        <article id="rec-best-card" class="rec-slot">
+          <div class="rec-slot-head">
+            <span class="rec-tag rec-best">Best Overall</span>
+            <span id="rec-best-badge" class="badge badge-info" hidden></span>
+          </div>
+          <strong id="rec-best-title" class="rec-primary">Select a route to rank options</strong>
+          <span id="rec-best-meta" class="rec-meta">62.5% price &middot; 37.5% travel time (availability unverified)</span>
+          <p id="rec-best-reason" class="rec-reason"></p>
+        </article>
       </div>
 
       <div id="provider-cards-grid" class="provider-cards-grid">

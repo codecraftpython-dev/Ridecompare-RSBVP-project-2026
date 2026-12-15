@@ -8,7 +8,7 @@ RideCompare is a full-stack mobility modelling application built with Python 3.1
 
 ---
 
-## Current Progress: Milestone 4 Implemented (Mathematical Fare Calculation Engine)
+## Current Progress: Milestone 5 Implemented (Intelligent Recommendation Algorithm)
 
 ### Implemented in Milestone 1
 - Modular project layout separating Flask factory, web routes, REST API routes, and packages for services, fare/recommendation/simulation engines, and SQLite persistence.
@@ -64,6 +64,29 @@ RideCompare is a full-stack mobility modelling application built with Python 3.1
 - **REST API & Dashboard Integration (`POST /api/compare`, `index.html`, `app.js`):**
   - `POST /api/compare` accepts validated `distance_km` + `duration_minutes` (or `pickup` + `destination`), optional `vehicle`, and optional `demand_multiplier` (`1.0`–`2.0`), returning full component breakdowns for all 9 combinations.
   - The Compare Rides dashboard renders backend-calculated provider cards for the selected vehicle alongside a full 9-combination breakdown table, updating live on route selection, vehicle switching, or demand multiplier changes.
+
+### Implemented in Milestone 5 (Intelligent Recommendation Algorithm)
+- **Recommendation Service (`ridecompare/services/recommendation_service.py`) & `POST /api/recommend`:**
+  - Evaluates all available distinct routes × all three provider models (`Uber-inspired`, `Ola-inspired`, `Rapido-inspired`) strictly within the **selected vehicle category** (`Bike`, `Auto`, or `Cab`) using `FareService` and the active demand multiplier.
+  - **Cheapest Ride:** Identifies the lowest estimated fare among valid `(provider, route)` candidates, reports the savings vs the most expensive candidate, and reports all tied options when fares are equal.
+  - **Fastest Route:** Identifies the route with the lowest Google Routes API duration (never inventing provider-specific ETA differences on the same route) and returns all tied routes when durations are equal.
+  - **Best Overall (Normalized Multi-Factor Scoring):**
+    - Min-max normalization (assigning `0.0000` when `max == min` to prevent zero division):
+      - `P = (Fare - Minimum Fare) / (Maximum Fare - Minimum Fare)`
+      - `T = (Duration - Minimum Duration) / (Maximum Duration - Minimum Duration)`
+    - Proposed full model: `Score = 0.50P + 0.30T + 0.20C` (lower is better).
+    - **Availability Limitation:** Because RideCompare has no verified live provider availability data, `C` is marked `unavailable`, excluded from active scoring, and the active weights are renormalized over `0.50 + 0.30 = 0.80`:
+      - `Active Score = (0.50P + 0.30T) / 0.80` -> **Price: `62.5%`**, **Travel time: `37.5%`**.
+  - **Worked Example (`Cab`, `1.0x` demand, 2 routes):**
+    - Route 0 (`Connaught Cir`, `10.0 km`, `25.0 min`): Uber `₹220.00`, Ola `₹215.00`, Rapido `₹200.00`
+    - Route 1 (`Outer Ring Rd`, `12.0 km`, `20.0 min`): Uber `₹234.00`, Ola `₹231.00`, Rapido `₹214.00`
+    - `Min Fare = ₹200.00`, `Max Fare = ₹234.00`; `Min Duration = 20.0 min`, `Max Duration = 25.0 min`.
+    - **Cheapest:** `Rapido · Cab` on Route 0 (`₹200.00`, saving `₹34.00` vs `₹234.00`).
+    - **Fastest:** `Outer Ring Rd` (`20.0 min`, shared by Uber, Ola, and Rapido).
+    - **Best Overall (`Rapido · Cab` on Route 1):**
+      - `P = (214 - 200) / (234 - 200) = 14 / 34 = 0.4118`
+      - `T = (20 - 20) / (25 - 20) = 0.0000`
+      - `Active Score = (0.50 × 0.4118 + 0.30 × 0.0000) / 0.80 = 0.2574` (lower than Route 0 Rapido's `0.3750`).
 
 ### Public API Usage Limitations
 - Public Nominatim and OSRM demo servers enforce strict rate limits and are suitable for academic/exhibition demonstration, not high-volume production traffic. Set `GEOCODING_BASE_URL` and `ROUTING_BASE_URL` in `.env` to point to self-hosted or commercial instances when scaling.

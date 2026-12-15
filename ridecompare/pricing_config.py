@@ -30,6 +30,18 @@ MIN_DEMAND_MULTIPLIER = Decimal("1.0")
 MAX_DEMAND_MULTIPLIER = Decimal("2.0")
 DEFAULT_DEMAND_MULTIPLIER = Decimal("1.0")
 
+# Centralized multi-factor recommendation weights (lower weighted score is better).
+# Configured weights: Price (50%), Travel Time (30%), Convenience/Availability (20%).
+# While verified live provider availability data is unavailable, availability ('C')
+# is excluded and active weights are renormalized over (0.50 + 0.30 = 0.80):
+#   Price active weight = 0.50 / 0.80 = 0.625 (62.5%)
+#   Travel time active weight = 0.30 / 0.80 = 0.375 (37.5%)
+RECOMMENDATION_WEIGHTS: dict[str, Decimal] = {
+    "price": Decimal("0.50"),
+    "duration": Decimal("0.30"),
+    "availability": Decimal("0.20"),
+}
+
 ESTIMATION_DISCLAIMER = (
     "All fares are mathematical estimates based on configurable model assumptions. "
     "Actual provider fares may differ."

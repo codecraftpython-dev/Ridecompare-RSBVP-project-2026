@@ -469,6 +469,9 @@ const sandbox = {{
         json: async () => (body.demand_multiplier >= 1.5 ? payload15x : payload1x),
       }};
     }}
+    if (url === '/api/recommend') {{
+      return {{ ok: true, status: 200, json: async () => ({{ status: 'success', rankings: [] }}) }};
+    }}
     throw new Error('Unexpected fetch: ' + url);
   }},
 }};
