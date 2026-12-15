@@ -92,6 +92,43 @@
   const mapErrorOverlay = document.getElementById("map-error-overlay");
   const mapErrorText = document.getElementById("map-error-text");
 
+  // Milestone 8: Save Journey, History & Analytics DOM refs (null-guarded for page isolation)
+  const saveJourneyBtn = document.getElementById("save-journey-btn");
+  const saveJourneyLabel = document.getElementById("save-journey-label");
+  const saveJourneyFeedback = document.getElementById("save-journey-feedback");
+
+  const historyList = document.getElementById("history-list");
+  const historyCountBadge = document.getElementById("history-count-badge");
+  const historyRefreshBtn = document.getElementById("history-refresh-btn");
+  const historySearchInput = document.getElementById("history-search-input");
+  const historyVehicleFilter = document.getElementById("history-vehicle-filter");
+  const historyFeedback = document.getElementById("history-feedback");
+  const historyLoading = document.getElementById("history-loading");
+  const historyEmptyState = document.getElementById("history-empty-state");
+  const historyDetailPanel = document.getElementById("history-detail-panel");
+  const historyDetailSubtitle = document.getElementById("history-detail-subtitle");
+  const historyDetailCloseBtn = document.getElementById("history-detail-close-btn");
+  const historyDetailBody = document.getElementById("history-detail-body");
+
+  const analyticsPanel = document.getElementById("analytics-dashboard-panel");
+  const analyticsRefreshBtn = document.getElementById("analytics-refresh-btn");
+  const analyticsFeedback = document.getElementById("analytics-feedback");
+  const analyticsLoading = document.getElementById("analytics-loading");
+  const kpiTotalJourneys = document.getElementById("kpi-total-journeys");
+  const kpiScenariosMeta = document.getElementById("kpi-scenarios-meta");
+  const kpiAvgDistance = document.getElementById("kpi-avg-distance");
+  const kpiAvgDuration = document.getElementById("kpi-avg-duration");
+  const kpiAvgSavings = document.getElementById("kpi-avg-savings");
+  const kpiTotalSavings = document.getElementById("kpi-total-savings");
+  const kpiTopVehicle = document.getElementById("kpi-top-vehicle");
+  const analyticsEmptyState = document.getElementById("analytics-empty-state");
+  const analyticsChartsGrid = document.getElementById("analytics-charts-grid");
+  const providerAveragesChartCanvas = document.getElementById("provider-averages-chart");
+  const providerCategoryStatus = document.getElementById("provider-category-status");
+  const vehicleDistributionChartCanvas = document.getElementById("vehicle-distribution-chart");
+  const journeyTrendsChartCanvas = document.getElementById("journey-trends-chart");
+  const trendsSingleDateNote = document.getElementById("trends-single-date-note");
+
   const mapConfig = window.RIDECOMPARE_MAP_CONFIG || { provider: "leaflet" };
 
   const state = {
@@ -101,11 +138,15 @@
     activeRouteIndex: 0,
     demandMultiplier: 1.0,
     lastComparison: null,
+    saveSubmissionToken: null,
+    savedFingerprint: null,
+    isSavingJourney: false,
     simulation: {
       hasResult: false,
       isStale: false,
       lastResult: null,
     },
+    charts: {},
     mapProvider: mapConfig.provider || "leaflet",
     map: null,
     routeLayerGroup: null,
@@ -870,6 +911,7 @@
       resetFareComparisonUi();
       resetRecommendationsUi();
       resetSimulationResultsUi();
+      refreshSaveJourneyButtonState();
       updateRouteMetrics(null);
       if (alternativesBar) alternativesBar.hidden = true;
       const message = error.message || "Unable to fetch road route.";
@@ -897,6 +939,9 @@
 
   function resetFareComparisonUi() {
     hideFareFeedback();
+    hideSaveJourneyFeedback();
+    state.saveSubmissionToken = null;
+    refreshSaveJourneyButtonState();
     if (allCombinationsSection) allCombinationsSection.hidden = true;
     if (allCombinationsTbody) allCombinationsTbody.innerHTML = "";
     if (!providerCardsGrid) return;
@@ -1063,6 +1108,12 @@
       }
       allCombinationsSection.hidden = false;
     }
+
+    state.saveSubmissionToken = createSubmissionToken();
+    if (state.savedFingerprint !== buildCurrentComparisonFingerprint()) {
+      hideSaveJourneyFeedback();
+    }
+    refreshSaveJourneyButtonState();
   }
 
   async function compareFaresForActiveRoute() {
@@ -1270,6 +1321,7 @@
     if (simResultsPanel) simResultsPanel.classList.remove("sim-stale");
     if (simResultsBody) simResultsBody.hidden = true;
     if (simFareComparisonTbody) simFareComparisonTbody.innerHTML = "";
+    refreshSaveJourneyButtonState();
     if (simResultsBadge) {
       simResultsBadge.textContent = "Awaiting Scenario";
       simResultsBadge.className = "badge badge-neutral";
@@ -1294,6 +1346,7 @@
     }
     showSimFeedback(simStatusBanner, notice, "warning");
     showSimFeedback(simFeedback, notice, "warning");
+    refreshSaveJourneyButtonState();
   }
 
   async function syncSimulationAfterContextChange() {
@@ -1420,6 +1473,11 @@
     }
 
     if (simResultsBody) simResultsBody.hidden = false;
+    state.saveSubmissionToken = createSubmissionToken();
+    if (state.savedFingerprint !== buildCurrentComparisonFingerprint()) {
+      hideSaveJourneyFeedback();
+    }
+    refreshSaveJourneyButtonState();
   }
 
   async function runSimulation() {
@@ -1622,5 +1680,854 @@
         resetSimulationToBaseline();
       });
     }
+    if (saveJourneyBtn) {
+      saveJourneyBtn.addEventListener("click", () => {
+        saveCurrentJourney();
+      });
+    }
+    refreshSaveJourneyButtonState();
+  }
+
+  /* -------------------------------------------------------
+     Milestone 8: Save Journey Helpers (POST /api/history)
+  ------------------------------------------------------- */
+  function createSubmissionToken() {
+    if (window.crypto && typeof window.crypto.randomUUID === "function") {
+      return window.crypto.randomUUID();
+    }
+    return `rc-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+  }
+
+  function showSaveJourneyFeedback(message, variant) {
+    if (!saveJourneyFeedback) return;
+    saveJourneyFeedback.textContent = message;
+    let cls = "alert-info";
+    if (variant === "error") cls = "alert-error";
+    if (variant === "warning") cls = "alert-warning";
+    if (variant === "success") cls = "alert-success";
+    saveJourneyFeedback.className = `alert-box ${cls}`;
+    saveJourneyFeedback.hidden = false;
+  }
+
+  function hideSaveJourneyFeedback() {
+    if (saveJourneyFeedback) saveJourneyFeedback.hidden = true;
+  }
+
+  function buildCurrentComparisonFingerprint() {
+    if (!state.routes.length || !state.lastComparison) return null;
+    const pickupName = state.pickup
+      ? state.pickup.display_name || state.pickup.name || ""
+      : (pickupInput && pickupInput.value ? pickupInput.value.trim() : "");
+    const destName = state.destination
+      ? state.destination.display_name || state.destination.name || ""
+      : (destinationInput && destinationInput.value ? destinationInput.value.trim() : "");
+    const vehicle = getSelectedVehicleId();
+    const demand = Number(state.demandMultiplier || 1.0).toFixed(2);
+    const simKey =
+      state.simulation && state.simulation.hasResult && !state.simulation.isStale && state.simulation.lastResult
+        ? `${state.simulation.lastResult.scenario?.traffic || ""}|${state.simulation.lastResult.scenario?.weather || ""}|${Number(state.simulation.lastResult.scenario?.demand_multiplier || demand).toFixed(2)}`
+        : "baseline";
+    return `${pickupName}|${destName}|${state.activeRouteIndex}|${vehicle}|${demand}|${simKey}`;
+  }
+
+  function refreshSaveJourneyButtonState() {
+    if (!saveJourneyBtn) return;
+    const hasValidComparison =
+      Array.isArray(state.routes) &&
+      state.routes.length > 0 &&
+      Boolean(state.lastComparison);
+
+    if (!hasValidComparison) {
+      saveJourneyBtn.disabled = true;
+      if (saveJourneyLabel) saveJourneyLabel.textContent = "Save Journey";
+      return;
+    }
+
+    if (state.isSavingJourney) {
+      saveJourneyBtn.disabled = true;
+      if (saveJourneyLabel) saveJourneyLabel.textContent = "Saving...";
+      return;
+    }
+
+    const currentFp = buildCurrentComparisonFingerprint();
+    if (state.savedFingerprint && currentFp && state.savedFingerprint === currentFp) {
+      saveJourneyBtn.disabled = true;
+      if (saveJourneyLabel) saveJourneyLabel.textContent = "Saved";
+      return;
+    }
+
+    saveJourneyBtn.disabled = false;
+    if (saveJourneyLabel) saveJourneyLabel.textContent = "Save Journey";
+  }
+
+  async function saveCurrentJourney() {
+    if (!state.routes.length || !state.lastComparison) {
+      showSaveJourneyFeedback(
+        "Complete a route and fare comparison before saving a journey.",
+        "error"
+      );
+      return;
+    }
+
+    if (state.simulation && state.simulation.hasResult && state.simulation.isStale) {
+      showSaveJourneyFeedback(
+        "Scenario inputs changed — click Run Simulation or Reset to Baseline before saving so stale simulation results are not stored.",
+        "warning"
+      );
+      return;
+    }
+
+    const pickupLabel = state.pickup
+      ? state.pickup.display_name || state.pickup.name
+      : (pickupInput ? pickupInput.value.trim() : "");
+    const destLabel = state.destination
+      ? state.destination.display_name || state.destination.name
+      : (destinationInput ? destinationInput.value.trim() : "");
+
+    if (!pickupLabel || !destLabel) {
+      showSaveJourneyFeedback("Pickup and destination names are required to save.", "error");
+      return;
+    }
+
+    const activeFingerprint = buildCurrentComparisonFingerprint();
+    if (state.savedFingerprint && activeFingerprint && state.savedFingerprint === activeFingerprint) {
+      showSaveJourneyFeedback("This comparison has already been saved.", "info");
+      refreshSaveJourneyButtonState();
+      return;
+    }
+
+    if (!state.saveSubmissionToken) {
+      state.saveSubmissionToken = createSubmissionToken();
+    }
+
+    const routeCandidates = state.routes.map((route, idx) => ({
+      route_index: idx,
+      route_name: route.summary || (idx === 0 ? "Primary Route" : `Alternative ${idx}`),
+      summary: route.summary || null,
+      distance_km: route.distance_km,
+      duration_minutes: route.duration_minutes,
+    }));
+
+    const payload = {
+      submission_token: state.saveSubmissionToken,
+      pickup: {
+        name: pickupLabel,
+        latitude: state.pickup ? state.pickup.latitude : null,
+        longitude: state.pickup ? state.pickup.longitude : null,
+      },
+      destination: {
+        name: destLabel,
+        latitude: state.destination ? state.destination.latitude : null,
+        longitude: state.destination ? state.destination.longitude : null,
+      },
+      routes: routeCandidates,
+      selected_route_index: state.activeRouteIndex,
+      vehicle: getSelectedVehicleId(),
+      demand_multiplier: state.demandMultiplier,
+    };
+
+    if (
+      state.simulation &&
+      state.simulation.hasResult &&
+      !state.simulation.isStale &&
+      state.simulation.lastResult &&
+      state.simulation.lastResult.scenario
+    ) {
+      const scen = state.simulation.lastResult.scenario;
+      payload.simulation = {
+        traffic: scen.traffic,
+        weather: scen.weather,
+        demand_multiplier: scen.demand_multiplier,
+        is_stale: false,
+      };
+    }
+
+    state.isSavingJourney = true;
+    refreshSaveJourneyButtonState();
+    showSaveJourneyFeedback("Saving journey comparison to SQLite...", "info");
+
+    try {
+      const response = await fetch("/api/history", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify(payload),
+      });
+      const data = await response.json();
+      if (response.status === 409) {
+        state.savedFingerprint = activeFingerprint;
+        showSaveJourneyFeedback(
+          data.message || "This comparison was already saved.",
+          "warning"
+        );
+        return;
+      }
+      if (!response.ok || data.status !== "success") {
+        throw new Error(data.message || `Save failed (HTTP ${response.status}).`);
+      }
+
+      state.savedFingerprint = activeFingerprint;
+      const savedMsg = payload.simulation
+        ? `Journey #${data.journey_id} and its associated scenario were saved to History.`
+        : `Journey #${data.journey_id} was saved to History.`;
+      showSaveJourneyFeedback(savedMsg, "success");
+    } catch (error) {
+      showSaveJourneyFeedback(error.message || "Unable to save journey.", "error");
+    } finally {
+      state.isSavingJourney = false;
+      refreshSaveJourneyButtonState();
+    }
+  }
+
+  /* -------------------------------------------------------
+     Milestone 8: Journey History Page (/history)
+  ------------------------------------------------------- */
+  function formatIsoTimestamp(isoStr) {
+    if (!isoStr) return "--";
+    const parsed = new Date(isoStr);
+    if (Number.isNaN(parsed.getTime())) return String(isoStr);
+    return parsed.toLocaleString("en-IN", {
+      dateStyle: "medium",
+      timeStyle: "short",
+    });
+  }
+
+  function showHistoryFeedback(message, variant) {
+    if (!historyFeedback) return;
+    historyFeedback.textContent = message;
+    let cls = "alert-info";
+    if (variant === "error") cls = "alert-error";
+    if (variant === "success") cls = "alert-success";
+    historyFeedback.className = `alert-box ${cls}`;
+    historyFeedback.hidden = false;
+  }
+
+  function hideHistoryFeedback() {
+    if (historyFeedback) historyFeedback.hidden = true;
+  }
+
+  function renderRecommendationText(recObj, type) {
+    if (!recObj) return "N/A";
+    if (type === "fastest") {
+      return `${recObj.route_name || "Route"} (${Number(recObj.duration_minutes || 0).toFixed(1)} min)`;
+    }
+    const providerLabel = recObj.is_tied && Array.isArray(recObj.tied_options)
+      ? recObj.tied_options.map((t) => t.provider_name).join("/")
+      : recObj.provider_name || recObj.provider || "N/A";
+    return `${providerLabel} · ${formatInr(recObj.estimated_fare)}`;
+  }
+
+  function createEl(tag, className, textValue) {
+    const el = document.createElement(tag);
+    if (className) el.className = className;
+    if (textValue !== undefined && textValue !== null) {
+      el.textContent = String(textValue);
+    }
+    return el;
+  }
+
+  function renderHistoryDetail(journey) {
+    if (!historyDetailPanel || !historyDetailBody) return;
+    historyDetailBody.innerHTML = "";
+    if (historyDetailSubtitle) {
+      historyDetailSubtitle.textContent =
+        `Journey #${journey.id} · Saved ${formatIsoTimestamp(journey.created_at)}`;
+    }
+
+    const summaryGrid = createEl("div", "detail-summary-grid");
+    const items = [
+      ["Pickup", journey.pickup_name],
+      ["Destination", journey.destination_name],
+      ["Selected Route", `${journey.route_name} (${Number(journey.distance_km).toFixed(2)} km, ${Number(journey.baseline_duration_minutes).toFixed(1)} min)`],
+      ["Vehicle & Demand", `${journey.vehicle_name || journey.selected_vehicle} · ${Number(journey.demand_multiplier || 1.0).toFixed(1)}x demand`],
+      ["Model Version", journey.fare_model_version || "m4-v1"],
+      ["Disclaimer", "Model-based estimates, not live provider quotes."],
+    ];
+    items.forEach(([lbl, val]) => {
+      const box = createEl("div", "detail-summary-item");
+      box.appendChild(createEl("span", "detail-summary-label", lbl));
+      box.appendChild(createEl("strong", "detail-summary-value", val));
+      summaryGrid.appendChild(box);
+    });
+    historyDetailBody.appendChild(summaryGrid);
+
+    const fares = Array.isArray(journey.fare_results) ? journey.fare_results : [];
+    const selectedFares = fares.filter((f) => f.is_selected_vehicle);
+    if (selectedFares.length) {
+      historyDetailBody.appendChild(
+        createEl("h4", "detail-section-title", `Baseline Provider Fare Estimates (${journey.vehicle_name || journey.selected_vehicle})`)
+      );
+      const wrap = createEl("div", "table-scroll");
+      const table = createEl("table", "combinations-table");
+      table.innerHTML =
+        "<thead><tr><th>Provider Model</th><th>Base</th><th>Distance</th><th>Time</th><th>Demand</th><th>Final Est. Fare</th></tr></thead>";
+      const tbody = document.createElement("tbody");
+      selectedFares.forEach((f) => {
+        const tr = document.createElement("tr");
+        [
+          f.provider_model_label || f.provider,
+          formatInr(f.base_fare),
+          formatInr(f.distance_charge),
+          formatInr(f.time_charge),
+          `+${formatInr(f.demand_adjustment)}`,
+          formatInr(f.final_fare),
+        ].forEach((cellVal, idx) => {
+          const td = document.createElement("td");
+          td.textContent = cellVal;
+          if (idx === 5) td.className = "col-final";
+          tr.appendChild(td);
+        });
+        tbody.appendChild(tr);
+      });
+      table.appendChild(tbody);
+      wrap.appendChild(table);
+      historyDetailBody.appendChild(wrap);
+    }
+
+    const recs = journey.recommendations || {};
+    historyDetailBody.appendChild(createEl("h4", "detail-section-title", "Saved Recommendations"));
+    const recRow = createEl("div", "detail-rec-grid");
+    [
+      ["Cheapest Ride", recs.cheapest, "cheapest"],
+      ["Fastest Route", recs.fastest, "fastest"],
+      ["Best Overall", recs.best_overall, "best"],
+    ].forEach(([title, obj, kind]) => {
+      const card = createEl("div", "detail-rec-card");
+      card.appendChild(createEl("span", "detail-summary-label", title));
+      card.appendChild(createEl("strong", "detail-summary-value", renderRecommendationText(obj, kind)));
+      if (obj && obj.explanation) {
+        card.appendChild(createEl("p", "detail-rec-explain", obj.explanation));
+      }
+      recRow.appendChild(card);
+    });
+    historyDetailBody.appendChild(recRow);
+
+    const scenarios = Array.isArray(journey.scenarios) ? journey.scenarios : [];
+    if (scenarios.length) {
+      historyDetailBody.appendChild(
+        createEl("h4", "detail-section-title", `Associated Simulation Scenarios (${scenarios.length})`)
+      );
+      scenarios.forEach((sc) => {
+        const scBox = createEl("div", "detail-scenario-box");
+        const header = createEl(
+          "div",
+          "detail-scenario-header",
+          `${String(sc.traffic_condition).toUpperCase()} traffic · ${String(sc.weather_condition).toUpperCase()} weather · ${Number(sc.demand_multiplier).toFixed(1)}x demand`
+        );
+        const meta = createEl(
+          "p",
+          "detail-scenario-meta",
+          `Baseline ${Number(sc.baseline_duration_minutes).toFixed(1)} min -> Simulated ${Number(sc.simulated_duration_minutes).toFixed(1)} min (+${Number(sc.additional_delay_minutes).toFixed(1)} min / +${Number(sc.delay_percentage).toFixed(1)}%)`
+        );
+        scBox.appendChild(header);
+        scBox.appendChild(meta);
+
+        const scFares = Array.isArray(sc.simulated_fares) ? sc.simulated_fares : [];
+        if (scFares.length) {
+          const pills = createEl("div", "history-fare-chips");
+          scFares.forEach((sf) => {
+            pills.appendChild(
+              createEl("span", "history-fare-chip", `${sf.provider_name || sf.provider}: ${formatInr(sf.final_fare)}`)
+            );
+          });
+          scBox.appendChild(pills);
+        }
+        historyDetailBody.appendChild(scBox);
+      });
+    }
+
+    historyDetailPanel.hidden = false;
+  }
+
+  async function inspectHistoryJourney(journeyId) {
+    hideHistoryFeedback();
+    try {
+      const response = await fetch(`/api/history/${journeyId}`, {
+        headers: { Accept: "application/json" },
+      });
+      const data = await response.json();
+      if (!response.ok || data.status !== "success") {
+        throw new Error(data.message || `Unable to load journey #${journeyId}.`);
+      }
+      renderHistoryDetail(data.journey);
+    } catch (error) {
+      showHistoryFeedback(error.message || "Failed to load journey details.", "error");
+    }
+  }
+
+  async function loadJourneyHistory() {
+    if (!historyList) return;
+    hideHistoryFeedback();
+    if (historyLoading) historyLoading.hidden = false;
+    if (historyEmptyState) historyEmptyState.hidden = true;
+    historyList.innerHTML = "";
+
+    const params = new URLSearchParams();
+    const qVal = historySearchInput ? historySearchInput.value.trim() : "";
+    const vehicleVal = historyVehicleFilter ? historyVehicleFilter.value : "";
+    if (qVal) params.set("q", qVal);
+    if (vehicleVal) params.set("vehicle", vehicleVal);
+
+    try {
+      const qs = params.toString();
+      const response = await fetch(`/api/history${qs ? `?${qs}` : ""}`, {
+        headers: { Accept: "application/json" },
+      });
+      const data = await response.json();
+      if (!response.ok || data.status !== "success") {
+        throw new Error(data.message || "Unable to fetch journey history.");
+      }
+
+      const journeys = Array.isArray(data.journeys) ? data.journeys : [];
+      if (historyCountBadge) {
+        const total = typeof data.total === "number" ? data.total : journeys.length;
+        historyCountBadge.textContent = `${total} saved`;
+      }
+
+      if (!journeys.length) {
+        if (historyEmptyState) historyEmptyState.hidden = false;
+        return;
+      }
+
+      journeys.forEach((j) => {
+        const card = createEl("article", "history-card");
+        card.setAttribute("data-journey-id", String(j.id));
+
+        const top = createEl("div", "history-card-top");
+        const titleWrap = createEl("div", "history-card-title-wrap");
+        titleWrap.appendChild(createEl("h4", "history-card-route", `${j.pickup_name} → ${j.destination_name}`));
+        const metaRow = createEl("div", "history-card-meta");
+        metaRow.appendChild(createEl("span", null, formatIsoTimestamp(j.created_at)));
+        metaRow.appendChild(createEl("span", "history-meta-badge", j.route_name));
+        metaRow.appendChild(
+          createEl(
+            "span",
+            null,
+            `${Number(j.distance_km).toFixed(2)} km · ${Number(j.baseline_duration_minutes).toFixed(1)} min baseline`
+          )
+        );
+        const vehicleDisplay =
+          j.vehicle_name ||
+          (j.selected_vehicle
+            ? `${j.selected_vehicle.charAt(0).toUpperCase()}${j.selected_vehicle.slice(1)}`
+            : "Vehicle");
+        metaRow.appendChild(
+          createEl(
+            "span",
+            "history-meta-badge",
+            `${vehicleDisplay} · ${Number(j.demand_multiplier || 1.0).toFixed(1)}x demand`
+          )
+        );
+        titleWrap.appendChild(metaRow);
+        top.appendChild(titleWrap);
+
+        const actions = createEl("div", "history-card-actions");
+        if (j.scenario_count > 0) {
+          actions.appendChild(
+            createEl("span", "badge badge-accent", `${j.scenario_count} scenario${j.scenario_count > 1 ? "s" : ""}`)
+          );
+        }
+        const inspectBtn = createEl("button", "btn-outline-animated btn-sm", "Inspect Details");
+        inspectBtn.type = "button";
+        inspectBtn.addEventListener("click", () => inspectHistoryJourney(j.id));
+        actions.appendChild(inspectBtn);
+        top.appendChild(actions);
+        card.appendChild(top);
+
+        const faresSection = createEl("div", "history-section-block");
+        faresSection.appendChild(
+          createEl("span", "history-section-label", `Model Fare Estimates (${vehicleDisplay})`)
+        );
+        const chips = createEl("div", "history-fare-chips");
+        (Array.isArray(j.provider_fares) ? j.provider_fares : []).forEach((f) => {
+          const chip = createEl("div", "history-fare-chip");
+          chip.appendChild(createEl("span", "history-fare-chip-provider", f.provider_name || f.provider));
+          chip.appendChild(
+            createEl("span", "history-fare-chip-value", `${formatInr(f.final_fare)} (est.)`)
+          );
+          chips.appendChild(chip);
+        });
+        faresSection.appendChild(chips);
+        card.appendChild(faresSection);
+
+        const recSection = createEl("div", "history-section-block");
+        recSection.appendChild(createEl("span", "history-section-label", "Saved Recommendations"));
+        const recSummary = createEl("div", "history-rec-summary");
+        [
+          ["Cheapest Ride", renderRecommendationText(j.cheapest, "cheapest")],
+          ["Fastest Route", renderRecommendationText(j.fastest, "fastest")],
+          ["Best Overall", renderRecommendationText(j.best_overall, "best")],
+        ].forEach(([labelText, valueText]) => {
+          const recItem = createEl("div", "history-rec-item");
+          recItem.appendChild(createEl("span", "history-rec-label", labelText));
+          recItem.appendChild(createEl("strong", "history-rec-value", valueText));
+          recSummary.appendChild(recItem);
+        });
+        recSection.appendChild(recSummary);
+        card.appendChild(recSection);
+
+        historyList.appendChild(card);
+      });
+    } catch (error) {
+      showHistoryFeedback(error.message || "Error loading saved journeys.", "error");
+    } finally {
+      if (historyLoading) historyLoading.hidden = true;
+    }
+  }
+
+  if (historyList) {
+    let searchTimer = null;
+    if (historyRefreshBtn) {
+      historyRefreshBtn.addEventListener("click", () => loadJourneyHistory());
+    }
+    if (historySearchInput) {
+      historySearchInput.addEventListener("input", () => {
+        if (searchTimer) clearTimeout(searchTimer);
+        searchTimer = setTimeout(() => loadJourneyHistory(), 250);
+      });
+    }
+    if (historyVehicleFilter) {
+      historyVehicleFilter.addEventListener("change", () => loadJourneyHistory());
+    }
+    if (historyDetailCloseBtn && historyDetailPanel) {
+      historyDetailCloseBtn.addEventListener("click", () => {
+        historyDetailPanel.hidden = true;
+      });
+    }
+    loadJourneyHistory();
+  }
+
+  /* -------------------------------------------------------
+     Milestone 8: Analytics Dashboard (/analytics)
+  ------------------------------------------------------- */
+  function showAnalyticsFeedback(message, variant) {
+    if (!analyticsFeedback) return;
+    analyticsFeedback.textContent = message;
+    analyticsFeedback.className = `alert-box ${variant === "error" ? "alert-error" : "alert-info"}`;
+    analyticsFeedback.hidden = false;
+  }
+
+  function hideAnalyticsFeedback() {
+    if (analyticsFeedback) analyticsFeedback.hidden = true;
+  }
+
+  function destroyAnalyticsCharts() {
+    Object.keys(state.charts).forEach((key) => {
+      if (state.charts[key] && typeof state.charts[key].destroy === "function") {
+        state.charts[key].destroy();
+      }
+      delete state.charts[key];
+    });
+    if (providerCategoryStatus) providerCategoryStatus.innerHTML = "";
+    if (trendsSingleDateNote) {
+      trendsSingleDateNote.hidden = true;
+      trendsSingleDateNote.textContent = "";
+    }
+  }
+
+  function renderAnalyticsCharts(data) {
+    destroyAnalyticsCharts();
+    if (providerCategoryStatus) providerCategoryStatus.innerHTML = "";
+    if (trendsSingleDateNote) {
+      trendsSingleDateNote.hidden = true;
+      trendsSingleDateNote.textContent = "";
+    }
+
+    const categories = Array.isArray(data.provider_averages_by_vehicle)
+      ? data.provider_averages_by_vehicle
+      : [];
+    if (providerCategoryStatus && categories.length) {
+      categories.forEach((cat) => {
+        const pill = createEl(
+          "span",
+          cat.has_data ? "analytics-category-pill" : "analytics-category-pill is-empty",
+          cat.has_data
+            ? `${cat.vehicle_name}: ${cat.journey_count} saved`
+            : `${cat.vehicle_name}: No saved records`
+        );
+        providerCategoryStatus.appendChild(pill);
+      });
+    }
+
+    if (typeof window.Chart !== "function") {
+      showAnalyticsFeedback(
+        "Chart.js could not be loaded (check internet connection). Summary metrics above are still live from SQLite.",
+        "info"
+      );
+      return;
+    }
+
+    if (providerAveragesChartCanvas && categories.length) {
+      const providerDefs = [
+        { id: "uber", label: "Uber-inspired Model", color: "#2563eb" },
+        { id: "ola", label: "Ola-inspired Model", color: "#0d9488" },
+        { id: "rapido", label: "Rapido-inspired Model", color: "#d97706" },
+      ];
+      const categoryLabels = categories.map((cat) =>
+        cat.has_data
+          ? `${cat.vehicle_name} (${cat.journey_count})`
+          : `${cat.vehicle_name} (No data)`
+      );
+      const datasets = providerDefs.map((pDef) => ({
+        label: pDef.label,
+        data: categories.map((cat) => {
+          if (!cat.has_data || !Array.isArray(cat.providers)) return null;
+          const match = cat.providers.find((p) => p.provider === pDef.id);
+          return match ? match.average_fare : null;
+        }),
+        backgroundColor: pDef.color,
+        borderRadius: 6,
+        maxBarThickness: 42,
+      }));
+
+      state.charts.providerAverages = new window.Chart(providerAveragesChartCanvas, {
+        type: "bar",
+        data: {
+          labels: categoryLabels,
+          datasets,
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          layout: { padding: { top: 8, right: 8, left: 4, bottom: 4 } },
+          plugins: {
+            legend: {
+              position: "bottom",
+              labels: { boxWidth: 12, padding: 16, usePointStyle: true },
+            },
+            tooltip: {
+              callbacks: {
+                label(ctx) {
+                  if (ctx.parsed.y === null || ctx.parsed.y === undefined) {
+                    return `${ctx.dataset.label}: No saved records`;
+                  }
+                  const cat = categories[ctx.dataIndex];
+                  const match = cat && cat.providers
+                    ? cat.providers.find((p) => p.model_label === ctx.dataset.label)
+                    : null;
+                  const sampleText = match ? ` · n=${match.sample_count}` : "";
+                  return `${ctx.dataset.label}: ₹${Number(ctx.parsed.y).toFixed(2)} avg (est.${sampleText})`;
+                },
+              },
+            },
+          },
+          scales: {
+            x: {
+              grid: { display: false },
+            },
+            y: {
+              beginAtZero: true,
+              grid: { color: "#e2e8f0" },
+              ticks: {
+                callback(val) {
+                  return `₹${val}`;
+                },
+              },
+            },
+          },
+        },
+      });
+    }
+
+    const vehicles = Array.isArray(data.vehicle_distribution) ? data.vehicle_distribution : [];
+    const activeVehicles = vehicles.filter((v) => v.count > 0);
+    if (vehicleDistributionChartCanvas && activeVehicles.length) {
+      const colorByVehicle = { bike: "#2563eb", auto: "#0d9488", cab: "#475569" };
+      state.charts.vehicleDistribution = new window.Chart(vehicleDistributionChartCanvas, {
+        type: "doughnut",
+        data: {
+          labels: activeVehicles.map((v) => `${v.vehicle_name}: ${v.count} (${v.percentage}%)`),
+          datasets: [
+            {
+              data: activeVehicles.map((v) => v.count),
+              backgroundColor: activeVehicles.map((v) => colorByVehicle[v.vehicle] || "#64748b"),
+              borderWidth: 2,
+              borderColor: "#ffffff",
+            },
+          ],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          cutout: "60%",
+          layout: { padding: { top: 8, right: 8, left: 8, bottom: 4 } },
+          plugins: {
+            legend: {
+              position: "bottom",
+              labels: { boxWidth: 12, padding: 14, usePointStyle: true },
+            },
+          },
+        },
+      });
+    }
+
+    const trends = Array.isArray(data.journey_trends) ? data.journey_trends : [];
+    if (journeyTrendsChartCanvas && trends.length) {
+      const isSingleDate = trends.length === 1;
+      if (isSingleDate && trendsSingleDateNote) {
+        const onlyDay = trends[0];
+        trendsSingleDateNote.textContent =
+          `Single recorded date (${onlyDay.date}): ${onlyDay.journey_count} saved journey` +
+          `${onlyDay.journey_count === 1 ? "" : "s"}, average route distance ` +
+          `${Number(onlyDay.average_distance_km).toFixed(2)} km. Multi-day trend lines appear automatically when journeys are saved across multiple dates.`;
+        trendsSingleDateNote.hidden = false;
+      }
+
+      const maxCount = Math.max(...trends.map((t) => Number(t.journey_count) || 0), 1);
+      state.charts.journeyTrends = new window.Chart(journeyTrendsChartCanvas, {
+        type: isSingleDate ? "bar" : "line",
+        data: {
+          labels: trends.map((t) => t.date),
+          datasets: isSingleDate
+            ? [
+                {
+                  type: "bar",
+                  label: "Saved Journeys",
+                  data: trends.map((t) => t.journey_count),
+                  backgroundColor: "rgba(37, 99, 235, 0.78)",
+                  borderColor: "#2563eb",
+                  borderRadius: 6,
+                  maxBarThickness: 56,
+                  yAxisID: "y",
+                },
+                {
+                  type: "line",
+                  label: "Avg Distance (km)",
+                  data: trends.map((t) => t.average_distance_km),
+                  borderColor: "#0d9488",
+                  backgroundColor: "#0d9488",
+                  pointRadius: 7,
+                  pointHoverRadius: 9,
+                  showLine: false,
+                  yAxisID: "y1",
+                },
+              ]
+            : [
+                {
+                  label: "Saved Journeys",
+                  data: trends.map((t) => t.journey_count),
+                  borderColor: "#2563eb",
+                  backgroundColor: "rgba(37, 99, 235, 0.14)",
+                  pointRadius: 4,
+                  pointHoverRadius: 6,
+                  tension: 0.25,
+                  fill: true,
+                  yAxisID: "y",
+                },
+                {
+                  label: "Avg Distance (km)",
+                  data: trends.map((t) => t.average_distance_km),
+                  borderColor: "#0d9488",
+                  backgroundColor: "rgba(13, 148, 136, 0.1)",
+                  pointRadius: 4,
+                  pointHoverRadius: 6,
+                  tension: 0.25,
+                  yAxisID: "y1",
+                },
+              ],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          layout: { padding: { top: 8, right: 8, left: 4, bottom: 4 } },
+          plugins: {
+            legend: {
+              position: "bottom",
+              labels: { boxWidth: 12, padding: 16, usePointStyle: true },
+            },
+          },
+          scales: {
+            x: {
+              offset: isSingleDate,
+              grid: { display: false },
+            },
+            y: {
+              beginAtZero: true,
+              suggestedMax: maxCount + 1,
+              ticks: { stepSize: 1, precision: 0 },
+              grid: { color: "#e2e8f0" },
+              title: { display: true, text: "Saved Journeys" },
+            },
+            y1: {
+              beginAtZero: true,
+              position: "right",
+              grid: { drawOnChartArea: false },
+              title: { display: true, text: "Avg Distance (km)" },
+            },
+          },
+        },
+      });
+    }
+  }
+
+  async function loadAnalyticsDashboard() {
+    if (!analyticsPanel) return;
+    hideAnalyticsFeedback();
+    if (analyticsLoading) analyticsLoading.hidden = false;
+
+    try {
+      const response = await fetch("/api/analytics", {
+        headers: { Accept: "application/json" },
+      });
+      const data = await response.json();
+      if (!response.ok || data.status !== "success") {
+        throw new Error(data.message || "Unable to load analytics metrics.");
+      }
+
+      const summary = data.summary || {};
+      const scenarios = data.scenario_summary || {};
+      if (kpiTotalJourneys) kpiTotalJourneys.textContent = String(summary.total_journeys || 0);
+      if (kpiScenariosMeta) {
+        const scCount = scenarios.total_scenarios || 0;
+        kpiScenariosMeta.textContent =
+          `${scCount} linked simulation scenario${scCount === 1 ? "" : "s"} (not counted as journeys)`;
+      }
+
+      if (!data.has_data) {
+        if (kpiAvgDistance) kpiAvgDistance.textContent = "--";
+        if (kpiAvgDuration) kpiAvgDuration.textContent = "--";
+        if (kpiAvgSavings) kpiAvgSavings.textContent = "--";
+        if (kpiTotalSavings) kpiTotalSavings.textContent = "Comparable estimates only";
+        if (kpiTopVehicle) kpiTopVehicle.textContent = "--";
+        if (analyticsEmptyState) analyticsEmptyState.hidden = false;
+        if (analyticsChartsGrid) analyticsChartsGrid.hidden = true;
+        destroyAnalyticsCharts();
+        return;
+      }
+
+      if (kpiAvgDistance) kpiAvgDistance.textContent = `${Number(summary.average_distance_km || 0).toFixed(2)} km`;
+      if (kpiAvgDuration) kpiAvgDuration.textContent = `Avg duration ${Number(summary.average_baseline_duration_minutes || 0).toFixed(1)} min`;
+      if (kpiAvgSavings) kpiAvgSavings.textContent = formatInr(summary.average_potential_savings_inr || 0);
+      if (kpiTotalSavings) {
+        kpiTotalSavings.textContent =
+          `Total ${formatInr(summary.total_potential_savings_inr || 0)} across ${summary.comparable_journeys_count || 0} comparable journeys`;
+      }
+      const vehicles = Array.isArray(data.vehicle_distribution) ? data.vehicle_distribution : [];
+      const sortedVehicles = [...vehicles].sort((a, b) => (b.count || 0) - (a.count || 0));
+      if (kpiTopVehicle) {
+        if (summary.top_vehicle_category && sortedVehicles.length) {
+          kpiTopVehicle.textContent = `${summary.top_vehicle_category} (${sortedVehicles[0].percentage}%)`;
+        } else if (sortedVehicles.length) {
+          kpiTopVehicle.textContent = `${sortedVehicles[0].vehicle_name} (${sortedVehicles[0].percentage}%)`;
+        }
+      }
+
+      if (analyticsEmptyState) analyticsEmptyState.hidden = true;
+      if (analyticsChartsGrid) analyticsChartsGrid.hidden = false;
+      renderAnalyticsCharts(data);
+    } catch (error) {
+      showAnalyticsFeedback(error.message || "Error loading analytics.", "error");
+    } finally {
+      if (analyticsLoading) analyticsLoading.hidden = true;
+    }
+  }
+
+  if (analyticsPanel) {
+    if (analyticsRefreshBtn) {
+      analyticsRefreshBtn.addEventListener("click", () => loadAnalyticsDashboard());
+    }
+    loadAnalyticsDashboard();
   }
 })();

@@ -1,19 +1,66 @@
 {% extends "base.html" %}
 
 {% block content %}
-<section class="panel">
-  <div class="panel-header">
-    <div>
-      <h2 class="panel-title">Journey History</h2>
-      <p class="panel-subtitle">Searchable SQLite log of past route comparisons and savings estimates.</p>
+<div class="history-layout">
+  <section class="panel" aria-labelledby="history-page-heading">
+    <div class="panel-header">
+      <div>
+        <h2 id="history-page-heading" class="panel-title">Journey History</h2>
+        <p class="panel-subtitle">Saved SQLite comparisons, provider model estimates, recommendations, and associated scenarios.</p>
+      </div>
+      <div class="comparison-header-actions">
+        <span id="history-count-badge" class="badge badge-info">0 Saved</span>
+        <button id="history-refresh-btn" type="button" class="btn-outline-animated btn-sm">Refresh</button>
+      </div>
     </div>
-    <span class="badge badge-neutral">Scheduled: Milestone 8</span>
-  </div>
 
-  <div class="empty-state-panel">
-    <h3>No Stored Journeys Yet</h3>
-    <p>Journey persistence tables (<code>journeys</code>, <code>fare_results</code>, <code>scenarios</code>) and search/filter controls will be activated in Milestone 8.</p>
-    <a href="{{ url_for('web.home') }}" class="btn-outline-animated">Return to Compare Rides</a>
-  </div>
-</section>
+    <div class="history-toolbar">
+      <div class="history-search-wrap">
+        <label for="history-search-input" class="sr-only">Search saved journeys</label>
+        <input
+          id="history-search-input"
+          type="search"
+          class="text-input history-search-input"
+          placeholder="Search pickup, destination, or route name..."
+        >
+      </div>
+      <div class="history-filter-wrap">
+        <label for="history-vehicle-filter" class="sr-only">Filter by vehicle category</label>
+        <select id="history-vehicle-filter" class="text-input sim-select">
+          <option value="">All Vehicles</option>
+          {% for vehicle in vehicles %}
+          <option value="{{ vehicle.id }}">{{ vehicle.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+
+    <div id="history-feedback" class="alert-box" role="status" aria-live="polite" hidden></div>
+
+    <div id="history-loading" class="loading-inline" hidden>
+      <span class="input-spinner" aria-hidden="true"></span>
+      <span>Loading saved journeys...</span>
+    </div>
+
+    <div id="history-empty-state" class="empty-state-panel" hidden>
+      <h3>No Stored Journeys Yet</h3>
+      <p>Complete a ride comparison and click <strong>Save Journey</strong> on the Compare Rides page to store it in SQLite.</p>
+      <a href="{{ url_for('web.home') }}" class="btn-outline-animated">Go to Compare Rides</a>
+    </div>
+
+    <div id="history-list" class="history-list"></div>
+  </section>
+
+  <section id="history-detail-panel" class="panel" aria-labelledby="history-detail-heading" hidden>
+    <div class="panel-header">
+      <div>
+        <h2 id="history-detail-heading" class="panel-title">Saved Journey Details</h2>
+        <p id="history-detail-subtitle" class="panel-subtitle">Stored baseline comparison and associated scenarios.</p>
+      </div>
+      <button id="history-detail-close-btn" type="button" class="btn-outline-animated btn-sm">Close</button>
+    </div>
+
+    <div id="history-detail-body" class="history-detail-body"></div>
+  </section>
+</div>
 {% endblock %}

@@ -476,6 +476,11 @@ code {
   color: var(--text-secondary);
 }
 
+.btn-sm {
+  padding: 7px 14px;
+  font-size: 0.82rem;
+}
+
 .icon-btn {
   background: transparent;
   border: 1px solid var(--border-color);
@@ -1305,6 +1310,425 @@ code {
   .sim-actions-row,
   .sim-metrics-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+/* =========================================================
+   Milestone 8: Save Journey, History & Analytics Dashboard
+   ========================================================= */
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  border: 0;
+}
+
+.comparison-header-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.btn-save-journey {
+  padding: 7px 14px;
+  font-size: 0.82rem;
+  border-color: var(--accent-green);
+  color: var(--accent-green-hover);
+}
+
+.btn-save-journey::before {
+  background-color: var(--accent-green);
+}
+
+.loading-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.86rem;
+  color: var(--text-secondary);
+  margin: 8px 0 14px;
+}
+
+.loading-inline .input-spinner {
+  position: static;
+}
+
+.history-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.history-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.history-search-wrap {
+  flex: 1 1 260px;
+}
+
+.history-search-input {
+  padding-left: 14px;
+}
+
+.history-filter-wrap {
+  flex: 0 0 180px;
+}
+
+.history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.history-card {
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 18px 20px;
+  background-color: var(--bg-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  box-shadow: var(--shadow-xs);
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.history-card:hover {
+  border-color: var(--accent-green-border);
+  box-shadow: var(--shadow-sm);
+}
+
+.history-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.history-card-title-wrap {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.history-card-route,
+.history-route-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--navy-900);
+  line-height: 1.35;
+}
+
+.history-card-meta,
+.history-meta-row {
+  margin: 6px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  font-size: 0.79rem;
+  color: var(--text-muted);
+}
+
+.history-meta-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background-color: var(--bg-muted);
+  border: 1px solid var(--border-color);
+  font-weight: 600;
+  color: var(--navy-800);
+}
+
+.history-card-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.history-section-block {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.history-section-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+}
+
+.history-fare-chips {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 10px;
+}
+
+.history-fare-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-muted);
+  border: 1px solid var(--border-color);
+  font-size: 0.83rem;
+}
+
+.history-fare-chip-provider {
+  font-weight: 600;
+  color: var(--navy-800);
+}
+
+.history-fare-chip-value {
+  font-weight: 700;
+  color: var(--navy-900);
+  font-variant-numeric: tabular-nums;
+}
+
+.history-rec-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.history-rec-item {
+  background-color: var(--bg-muted);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.history-rec-label {
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.history-rec-value {
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--navy-900);
+  line-height: 1.35;
+}
+
+.history-detail-body {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.detail-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.detail-summary-item {
+  background-color: var(--bg-muted);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.detail-summary-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.detail-summary-value {
+  font-size: 0.86rem;
+  color: var(--navy-900);
+  line-height: 1.35;
+}
+
+.detail-section-title {
+  margin: 4px 0 0;
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--navy-900);
+}
+
+.detail-rec-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.detail-rec-card {
+  background-color: var(--bg-muted);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.detail-rec-explain {
+  margin: 2px 0 0;
+  font-size: 0.77rem;
+  color: var(--text-secondary);
+  line-height: 1.4;
+}
+
+.detail-scenario-box {
+  background-color: var(--bg-muted);
+  border: 1px solid var(--border-color);
+  border-left: 3px solid var(--accent-green);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.detail-scenario-header {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--navy-900);
+}
+
+.detail-scenario-meta {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+.analytics-charts-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.chart-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 18px 20px;
+  box-shadow: var(--shadow-xs);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.chart-card-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.chart-card-wide {
+  grid-column: 1 / -1;
+}
+
+.chart-canvas-wrap {
+  position: relative;
+  height: 300px;
+  width: 100%;
+  min-width: 0;
+  margin-top: 6px;
+}
+
+.chart-canvas-wrap-wide {
+  height: 290px;
+}
+
+.analytics-category-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.analytics-category-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  background-color: var(--accent-green-soft);
+  border: 1px solid var(--accent-green-border);
+  color: var(--navy-900);
+}
+
+.analytics-category-pill.is-empty {
+  background-color: var(--bg-muted);
+  border-color: var(--border-color);
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.analytics-chart-note {
+  margin: 4px 0 0;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  background-color: var(--bg-muted);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  padding: 7px 11px;
+}
+
+@media (max-width: 960px) {
+  .history-rec-summary,
+  .detail-summary-grid,
+  .detail-rec-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .analytics-charts-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .history-card {
+    padding: 14px;
+  }
+  .history-rec-summary,
+  .detail-summary-grid,
+  .detail-rec-grid,
+  .history-fare-chips {
+    grid-template-columns: 1fr;
+  }
+  .history-filter-wrap {
+    flex: 1 1 100%;
+  }
+  .chart-canvas-wrap,
+  .chart-canvas-wrap-wide {
+    height: 260px;
   }
 }
 

@@ -23,12 +23,19 @@ def create_app(config_class: type[Config] = Config) -> Flask:
     Path(app.instance_path).mkdir(parents=True, exist_ok=True)
     _configure_logging(app)
 
-    # Initialize backend location, routing, fare, recommendation, and simulation services
+    # Initialize SQLite database and services
+    from ridecompare.db.database import DatabaseManager
     from ridecompare.services.location_service import LocationService
     from ridecompare.services.routing_service import RoutingService
     from ridecompare.services.fare_service import FareService
     from ridecompare.services.recommendation_service import RecommendationService
     from ridecompare.services.simulation_service import SimulationService
+    from ridecompare.services.history_service import HistoryService
+    from ridecompare.services.analytics_service import AnalyticsService
+
+    db_manager = DatabaseManager(app.config["DATABASE_PATH"])
+    db_manager.initialize()
+    app.extensions["db_manager"] = db_manager
 
     app.extensions["location_service"] = LocationService(
         provider=app.config["GEOCODING_PROVIDER"],
@@ -61,6 +68,13 @@ def create_app(config_class: type[Config] = Config) -> Flask:
         fare_service=app.extensions["fare_service"],
         recommendation_service=app.extensions["recommendation_service"],
     )
+    app.extensions["history_service"] = HistoryService(
+        db_manager=db_manager,
+        fare_service=app.extensions["fare_service"],
+        recommendation_service=app.extensions["recommendation_service"],
+        simulation_service=app.extensions["simulation_service"],
+    )
+    app.extensions["analytics_service"] = AnalyticsService(db_manager=db_manager)
 
     # Register blueprints
     from ridecompare.web.routes import web_bp

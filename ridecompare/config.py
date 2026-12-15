@@ -15,15 +15,15 @@ class Config:
 
     APP_NAME = "RideCompare"
     APP_SUBTITLE = "Smart Ride Fare Comparator"
-    APP_VERSION = "0.7.0-m7"
-    CURRENT_MILESTONE = 7
+    APP_VERSION = "0.8.0-m8"
+    CURRENT_MILESTONE = 8
 
     SECRET_KEY = os.getenv("SECRET_KEY", "dev-only-insecure-key-change-me")
     HOST = os.getenv("HOST", "127.0.0.1")
     PORT = int(os.getenv("PORT", "5000"))
     DEBUG = os.getenv("FLASK_DEBUG", "1").lower() in ("1", "true", "yes")
 
-    DATABASE_PATH = str(BASE_DIR / os.getenv("DATABASE_PATH", "instance/ridecompare.db"))
+    DATABASE_PATH = str(BASE_DIR / os.getenv("DATABASE_PATH", "instance/data/ridecompare.db"))
 
     # Google Maps Platform credentials (SERVER_KEY must stay strictly server-side)
     GOOGLE_MAPS_SERVER_KEY = os.getenv("GOOGLE_MAPS_SERVER_KEY", "").strip()
@@ -75,7 +75,7 @@ class Config:
         "provider_comparison": True,
         "recommendation_engine": True,
         "dynamic_simulator": True,
-        "sqlite_history_analytics": False,
+        "sqlite_history_analytics": True,
         "research_csv_export": False,
         "offline_demo_and_deployment": False,
     }

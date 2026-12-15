@@ -298,8 +298,15 @@
           <h2 id="fare-results-heading" class="panel-title">Fare Comparison Results</h2>
           <p id="fare-results-subtitle" class="panel-subtitle">Independent provider pricing models with full INR cost breakdown.</p>
         </div>
-        <span class="badge badge-accent">Estimated Model Output</span>
+        <div class="comparison-header-actions">
+          <span class="badge badge-accent">Estimated Model Output</span>
+          <button id="save-journey-btn" type="button" class="btn-outline-animated btn-save-journey" disabled>
+            <span id="save-journey-label">Save Journey</span>
+          </button>
+        </div>
       </div>
+
+      <div id="save-journey-feedback" class="alert-box" role="status" aria-live="polite" hidden></div>
 
       <div class="fare-disclaimer-box" role="note">
         All fares are mathematical estimates based on configurable model assumptions. Actual provider fares may differ.

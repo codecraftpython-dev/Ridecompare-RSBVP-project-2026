@@ -8,7 +8,7 @@ RideCompare is a full-stack mobility modelling application built with Python 3.1
 
 ---
 
-## Current Progress: Milestone 7 Implemented (Interactive Dynamic Transportation Scenario Simulator)
+## Current Progress: Milestone 8 Implemented (SQLite Database, Journey History & Analytics Dashboard)
 
 ### Implemented in Milestone 1
 - Modular project layout separating Flask factory, web routes, REST API routes, and packages for services, fare/recommendation/simulation engines, and SQLite persistence.
@@ -105,14 +105,34 @@ RideCompare is a full-stack mobility modelling application built with Python 3.1
 - **Dashboard Simulator UI (`index.html`, `app.js`):**
   - Provides Traffic selector, Weather selector, Demand Multiplier slider/input, **Run Simulation**, and **Reset to Baseline** controls, displaying stale-input warnings whenever parameters change before re-running.
 
+### Implemented in Milestone 8 (SQLite Database, Journey History & Analytics Dashboard)
+- **SQLite Persistence Layer (`ridecompare/db/database.py`):**
+  - Built-in Python `sqlite3` storage defaulting to `instance/data/ridecompare.db` (ignored in `.gitignore`, never storing API keys).
+  - Enforces `PRAGMA foreign_keys = ON` on every connection, uses atomic transactions (`DatabaseManager.transaction()`), indexes, parameterized queries, and tracks schema versions via `schema_migrations` (`CURRENT_SCHEMA_VERSION = 1`).
+  - **Schema tables & relationships:**
+    - `journeys`: Primary baseline comparison record (pickup/destination names & coordinates, `selected_route_index`, `route_name`, `distance_km`, `baseline_duration_minutes`, `selected_vehicle`, `demand_multiplier`, `fare_model_version`, `routes_snapshot_json`, `recommendations_json`, `submission_token`, `comparison_fingerprint`, `created_at`).
+    - `fare_results` (`journey_id` -> `journeys.id` `ON DELETE CASCADE`): Stores all 9 `(provider, vehicle)` baseline breakdown components (`base_fare`, `distance_charge`, `time_charge`, `minimum_fare`, `minimum_fare_applied`, `minimum_fare_adjustment`, `demand_multiplier`, `demand_adjustment`, `additional_fixed_charges`, `final_fare`, `is_selected_vehicle`).
+    - `simulation_scenarios` (`journey_id` -> `journeys.id` `ON DELETE CASCADE`): Stores optional associated non-stale simulation runs (`traffic_condition`, `weather_condition`, `demand_multiplier`, `traffic_multiplier`, `weather_multiplier`, `baseline_duration_minutes`, `simulated_duration_minutes`, `additional_delay_minutes`, `delay_percentage`, `recommendations_json`, `created_at`).
+    - `scenario_fare_results` (`scenario_id` -> `simulation_scenarios.id` `ON DELETE CASCADE`): Stores simulated provider fare breakdowns separately from baseline `fare_results`.
+- **Manual Save Journey Workflow (`ridecompare/services/history_service.py`, `index.html`, `app.js`):**
+  - Explicit **Save Journey** button saves only after a valid comparison completes (never auto-saved on page load or recalculation).
+  - Backend recomputes baseline fares and recommendations authoritatively via `FareService` and `RecommendationService`, attaches an associated simulation scenario only when non-stale (`is_stale` is not `true`), and blocks accidental duplicate submissions (`HTTP 409`) via one-time `submission_token` and a 60-second `comparison_fingerprint` check.
+- **REST API Endpoints (`ridecompare/api/routes.py`):**
+  - `POST /api/history` – Validates and persists a comparison (+ optional non-stale simulation scenario) in one transaction.
+  - `GET /api/history` – Lists saved journeys with optional `?q=`, `?vehicle=`, `?limit=`, `?offset=` filters.
+  - `GET /api/history/<journey_id>` – Returns full saved comparison details, all fare breakdowns, recommendations, route snapshot, and linked simulation scenarios.
+  - `GET /api/analytics` – Computes aggregate statistics strictly from stored SQLite records.
+- **Journey History & Chart.js Analytics (`history.html`, `analytics.html`, `ridecompare/services/analytics_service.py`):**
+  - **History (`/history`):** Displays saved records from SQLite with text search, vehicle filter, empty state, and click-to-inspect detail drawer.
+  - **Analytics (`/analytics`):** Uses Chart.js (`provider-averages-chart`, `vehicle-distribution-chart`, `journey-trends-chart`) plus KPI cards computed strictly from baseline records (`is_selected_vehicle = 1`), with provider-wise average estimated fares calculated and grouped **separately for Bike, Auto, and Cab** (never combined across vehicle categories). Simulated scenarios are summarized separately (`scenario_summary`) and are **never** counted as real journeys or mixed into baseline provider averages. Potential savings are computed only across saved journeys with `>= 2` comparable provider estimates for the selected vehicle (`max(final_fare) - min(final_fare)`). No fake/demo records are generated when the database is empty.
+
 ### Public API Usage Limitations
 - Public Nominatim and OSRM demo servers enforce strict rate limits and are suitable for academic/exhibition demonstration, not high-volume production traffic. Set `GEOCODING_BASE_URL` and `ROUTING_BASE_URL` in `.env` to point to self-hosted or commercial instances when scaling.
 
 ### Remaining Milestones
-*(Milestones 1–7 of the 10-milestone roadmap are complete.)*
+*(Milestones 1–8 of the 10-milestone roadmap are complete.)*
 
-- **Milestone 8 (Next):** SQLite persistence (`journeys`, `fare_results`, `scenarios`, `research_tests`), Journey History search/filtering, and Chart.js Analytics Dashboard.
-- **Milestone 9:** Research & Experimental Module with CSV dataset export.
+- **Milestone 9 (Next):** Research & Experimental Module with CSV dataset export.
 - **Milestone 10:** Offline Exhibition Demo Mode, full test verification, and deployment configuration.
 
 ---

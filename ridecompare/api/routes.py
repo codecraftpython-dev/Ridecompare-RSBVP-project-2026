@@ -7,6 +7,11 @@ from flask import Blueprint, current_app, jsonify, request
 
 from ridecompare.services.fare_service import FareValidationError
 from ridecompare.services.geo_validation import CoordinateValidationError, parse_coordinate_point
+from ridecompare.services.history_service import (
+    DuplicateJourneyError,
+    HistoryNotFoundError,
+    HistoryValidationError,
+)
 from ridecompare.services.recommendation_service import RecommendationValidationError
 from ridecompare.services.simulation_service import SimulationValidationError
 from ridecompare.services.location_service import (
@@ -493,3 +498,93 @@ def simulate_scenario():
         return _api_error("Validation Error", str(exc), 400)
 
     return jsonify({"status": "success", **result}), 200
+
+
+@api_bp.post("/history")
+def save_journey_history():
+    """Persist a completed ride comparison and optional non-stale simulation scenario."""
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return _api_error("Validation Error", "Request body must be a valid JSON object.", 400)
+
+    history_service = current_app.extensions["history_service"]
+    try:
+        saved_journey = history_service.save_journey(payload)
+    except DuplicateJourneyError as exc:
+        return _api_error("Conflict", str(exc), 409)
+    except HistoryValidationError as exc:
+        return _api_error("Validation Error", str(exc), 400)
+
+    return (
+        jsonify(
+            {
+                "status": "success",
+                "message": f"Journey #{saved_journey['id']} saved successfully.",
+                "journey_id": saved_journey["id"],
+                "journey": saved_journey,
+            }
+        ),
+        201,
+    )
+
+
+@api_bp.get("/history")
+def list_journey_history():
+    """Return saved journeys from SQLite with optional search and vehicle filtering."""
+    query = request.args.get("q", "")
+    vehicle = request.args.get("vehicle")
+    limit_raw = request.args.get("limit")
+    offset_raw = request.args.get("offset")
+
+    limit = 50
+    offset = 0
+    if limit_raw is not None and limit_raw != "":
+        try:
+            limit = int(limit_raw)
+        except ValueError:
+            return _api_error("Validation Error", "Parameter 'limit' must be an integer.", 400)
+    if offset_raw is not None and offset_raw != "":
+        try:
+            offset = int(offset_raw)
+        except ValueError:
+            return _api_error("Validation Error", "Parameter 'offset' must be an integer.", 400)
+
+    history_service = current_app.extensions["history_service"]
+    try:
+        result = history_service.list_journeys(
+            query=query,
+            vehicle=vehicle,
+            limit=limit,
+            offset=offset,
+        )
+    except HistoryValidationError as exc:
+        return _api_error("Validation Error", str(exc), 400)
+
+    return jsonify({"status": "success", **result}), 200
+
+
+@api_bp.get("/history/<journey_id>")
+def get_journey_history_detail(journey_id: str):
+    """Return full stored details and associated scenarios for one saved journey."""
+    try:
+        parsed_id = int(journey_id)
+    except ValueError:
+        return _api_error("Validation Error", "Journey ID must be a positive integer.", 400)
+
+    history_service = current_app.extensions["history_service"]
+    try:
+        journey = history_service.get_journey(parsed_id)
+    except HistoryValidationError as exc:
+        return _api_error("Validation Error", str(exc), 400)
+    except HistoryNotFoundError as exc:
+        return _api_error("Not Found", str(exc), 404)
+
+    return jsonify({"status": "success", "journey": journey}), 200
+
+
+@api_bp.get("/analytics")
+def get_analytics_summary():
+    """Return aggregated statistics strictly from saved baseline SQLite records."""
+    analytics_service = current_app.extensions["analytics_service"]
+    analytics_data = analytics_service.get_analytics()
+    return jsonify({"status": "success", **analytics_data}), 200
