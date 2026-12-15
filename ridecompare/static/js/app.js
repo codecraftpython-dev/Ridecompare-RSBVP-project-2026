@@ -60,6 +60,33 @@
   const recBestMeta = document.getElementById("rec-best-meta");
   const recBestReason = document.getElementById("rec-best-reason");
 
+  const simTrafficSelect = document.getElementById("sim-traffic-select");
+  const simWeatherSelect = document.getElementById("sim-weather-select");
+  const simDemandReadout = document.getElementById("sim-demand-readout");
+  const simStatusBanner = document.getElementById("sim-status-banner");
+  const simRunBtn = document.getElementById("sim-run-btn");
+  const simRunLabel = document.getElementById("sim-run-label");
+  const simResetBtn = document.getElementById("sim-reset-btn");
+
+  const simResultsPanel = document.getElementById("simulator-results-panel");
+  const simResultsSubtitle = document.getElementById("sim-results-subtitle");
+  const simResultsBadge = document.getElementById("sim-results-badge");
+  const simFeedback = document.getElementById("sim-feedback");
+  const simResultsBody = document.getElementById("sim-results-body");
+  const simBaselineDuration = document.getElementById("sim-baseline-duration");
+  const simSimulatedDuration = document.getElementById("sim-simulated-duration");
+  const simDurationMultipliersMeta = document.getElementById("sim-duration-multipliers-meta");
+  const simAdditionalDelay = document.getElementById("sim-additional-delay");
+  const simDelayPercent = document.getElementById("sim-delay-percent");
+  const simImpactSummary = document.getElementById("sim-impact-summary");
+  const simFareComparisonTbody = document.getElementById("sim-fare-comparison-tbody");
+  const simRecCheapestBase = document.getElementById("sim-rec-cheapest-base");
+  const simRecCheapestSim = document.getElementById("sim-rec-cheapest-sim");
+  const simRecFastestBase = document.getElementById("sim-rec-fastest-base");
+  const simRecFastestSim = document.getElementById("sim-rec-fastest-sim");
+  const simRecBestBase = document.getElementById("sim-rec-best-base");
+  const simRecBestSim = document.getElementById("sim-rec-best-sim");
+
   const mapEmptyOverlay = document.getElementById("map-empty-overlay");
   const mapLoadingOverlay = document.getElementById("map-loading-overlay");
   const mapErrorOverlay = document.getElementById("map-error-overlay");
@@ -74,6 +101,11 @@
     activeRouteIndex: 0,
     demandMultiplier: 1.0,
     lastComparison: null,
+    simulation: {
+      hasResult: false,
+      isStale: false,
+      lastResult: null,
+    },
     mapProvider: mapConfig.provider || "leaflet",
     map: null,
     routeLayerGroup: null,
@@ -195,6 +227,7 @@
     if (demandRangeInput) demandRangeInput.value = state.demandMultiplier.toFixed(1);
     if (demandNumberInput) demandNumberInput.value = state.demandMultiplier.toFixed(1);
     if (demandBadge) demandBadge.textContent = `${state.demandMultiplier.toFixed(1)}x`;
+    if (simDemandReadout) simDemandReadout.textContent = `${state.demandMultiplier.toFixed(1)}x`;
   }
 
   /* -------------------------------------------------------
@@ -537,6 +570,7 @@
     renderAlternativesBar();
     showFormFeedback(formatRouteFeedback(state.routes[idx], idx), "info");
     await Promise.all([compareFaresForActiveRoute(), recommendForAvailableRoutes()]);
+    await syncSimulationAfterContextChange();
   }
 
   function renderAlternativesBar() {
@@ -828,12 +862,14 @@
       renderAlternativesBar();
 
       showFormFeedback(formatRouteFeedback(primary, 0), "info");
+      resetSimulationResultsUi();
       await Promise.all([compareFaresForActiveRoute(), recommendForAvailableRoutes()]);
     } catch (error) {
       state.routes = [];
       state.lastComparison = null;
       resetFareComparisonUi();
       resetRecommendationsUi();
+      resetSimulationResultsUi();
       updateRouteMetrics(null);
       if (alternativesBar) alternativesBar.hidden = true;
       const message = error.message || "Unable to fetch road route.";
@@ -880,6 +916,19 @@
         breakdownEl.innerHTML = "";
         breakdownEl.hidden = true;
       }
+      if (skeleton) skeleton.hidden = true;
+    });
+  }
+
+  function setFaresLoadingState() {
+    if (!providerCardsGrid) return;
+    const cards = providerCardsGrid.querySelectorAll("[data-provider-card]");
+    cards.forEach((card) => {
+      const caption = card.querySelector("[data-fare-caption]");
+      const breakdownEl = card.querySelector("[data-fare-breakdown]");
+      const skeleton = card.querySelector("[data-fare-skeleton]");
+      if (caption) caption.textContent = "Calculating estimated fare...";
+      if (breakdownEl) breakdownEl.hidden = true;
       if (skeleton) skeleton.hidden = false;
     });
   }
@@ -1026,6 +1075,7 @@
       return;
     }
     syncDemandMultiplierUi(validatedDemand);
+    setFaresLoadingState();
 
     try {
       const response = await fetch("/api/compare", {
@@ -1053,6 +1103,11 @@
       }
       renderFareComparisonResults(data);
     } catch (error) {
+      if (providerCardsGrid) {
+        providerCardsGrid.querySelectorAll("[data-fare-skeleton]").forEach((el) => {
+          el.hidden = true;
+        });
+      }
       showFareFeedback(error.message || "Unable to calculate fare estimates.", "error");
     }
   }
@@ -1194,6 +1249,256 @@
   }
 
   /* -------------------------------------------------------
+     Dynamic Scenario Simulator (POST /api/simulate)
+  ------------------------------------------------------- */
+  function showSimFeedback(el, message, variant) {
+    if (!el) return;
+    el.textContent = message;
+    let cls = "alert-info";
+    if (variant === "error") cls = "alert-error";
+    if (variant === "warning") cls = "alert-warning";
+    el.className = `alert-box ${cls}`;
+    el.hidden = false;
+  }
+
+  function hideSimFeedback(el) {
+    if (el) el.hidden = true;
+  }
+
+  function resetSimulationResultsUi() {
+    state.simulation = { hasResult: false, isStale: false, lastResult: null };
+    if (simResultsPanel) simResultsPanel.classList.remove("sim-stale");
+    if (simResultsBody) simResultsBody.hidden = true;
+    if (simFareComparisonTbody) simFareComparisonTbody.innerHTML = "";
+    if (simResultsBadge) {
+      simResultsBadge.textContent = "Awaiting Scenario";
+      simResultsBadge.className = "badge badge-neutral";
+    }
+    if (simResultsSubtitle) {
+      simResultsSubtitle.textContent =
+        "Select traffic, weather, and demand conditions and click Run Simulation to compare against baseline.";
+    }
+    hideSimFeedback(simStatusBanner);
+    hideSimFeedback(simFeedback);
+  }
+
+  function markSimulationStale(message) {
+    if (!state.simulation.hasResult) return;
+    state.simulation.isStale = true;
+    const notice =
+      message || "Scenario inputs changed — click Run Simulation to update results.";
+    if (simResultsPanel) simResultsPanel.classList.add("sim-stale");
+    if (simResultsBadge) {
+      simResultsBadge.textContent = "Update Needed";
+      simResultsBadge.className = "badge badge-neutral";
+    }
+    showSimFeedback(simStatusBanner, notice, "warning");
+    showSimFeedback(simFeedback, notice, "warning");
+  }
+
+  async function syncSimulationAfterContextChange() {
+    if (!state.simulation.hasResult) return;
+    if (state.simulation.isStale) {
+      markSimulationStale(
+        "Route or vehicle changed alongside pending scenario edits — click Run Simulation to update."
+      );
+    } else {
+      await runSimulation();
+    }
+  }
+
+  function formatRecShort(recObj, isFastest) {
+    if (!recObj) return "--";
+    if (isFastest) {
+      return `${recObj.route_name} (${Number(recObj.duration_minutes).toFixed(1)} min)`;
+    }
+    const prefix = recObj.is_tied && Array.isArray(recObj.tied_options)
+      ? recObj.tied_options.map((t) => t.provider_name).join("/")
+      : recObj.provider_name;
+    return `${prefix} via ${recObj.route_name} — ${formatInr(recObj.estimated_fare)}`;
+  }
+
+  function renderSimulationResults(data) {
+    if (!data || !data.comparison_summary) return;
+    state.simulation = { hasResult: true, isStale: false, lastResult: data };
+
+    if (simResultsPanel) simResultsPanel.classList.remove("sim-stale");
+    hideSimFeedback(simStatusBanner);
+    hideSimFeedback(simFeedback);
+
+    const summary = data.comparison_summary;
+    const scenario = data.scenario || {};
+    const mult = data.multipliers || {};
+
+    if (simResultsBadge) {
+      simResultsBadge.textContent = scenario.is_baseline ? "Baseline" : "Simulated";
+      simResultsBadge.className = scenario.is_baseline
+        ? "badge badge-neutral"
+        : "badge badge-accent";
+    }
+    if (simResultsSubtitle) {
+      simResultsSubtitle.textContent =
+        `${scenario.traffic_label} traffic · ${scenario.weather_label} weather · ` +
+        `${Number(scenario.demand_multiplier || 1.0).toFixed(1)}x demand (${summary.active_route_name})`;
+    }
+
+    if (simBaselineDuration) {
+      simBaselineDuration.textContent = `${Number(summary.baseline_duration_minutes).toFixed(1)} min`;
+    }
+    if (simSimulatedDuration) {
+      simSimulatedDuration.textContent = `${Number(summary.simulated_duration_minutes).toFixed(1)} min`;
+    }
+    if (simDurationMultipliersMeta) {
+      simDurationMultipliersMeta.textContent =
+        `${Number(mult.traffic_multiplier || 1.0).toFixed(2)}x × ` +
+        `${Number(mult.weather_multiplier || 1.0).toFixed(2)}x`;
+    }
+    if (simAdditionalDelay) {
+      simAdditionalDelay.textContent = `+${Number(summary.additional_delay_minutes).toFixed(1)} min`;
+    }
+    if (simDelayPercent) {
+      simDelayPercent.textContent = `+${Number(summary.delay_percentage).toFixed(1)}%`;
+    }
+    if (simImpactSummary) {
+      simImpactSummary.textContent = summary.impact_summary || "";
+    }
+
+    if (simFareComparisonTbody) {
+      simFareComparisonTbody.innerHTML = "";
+      const deltas = Array.isArray(summary.provider_fare_deltas)
+        ? summary.provider_fare_deltas
+        : [];
+      deltas.forEach((row) => {
+        const tr = document.createElement("tr");
+        const deltaText =
+          row.fare_difference >= 0
+            ? `+${formatInr(row.fare_difference)} (+${Number(row.fare_change_percentage).toFixed(1)}%)`
+            : `${formatInr(row.fare_difference)} (${Number(row.fare_change_percentage).toFixed(1)}%)`;
+
+        const vals = [
+          row.provider_model_label,
+          row.vehicle_name,
+          formatInr(row.baseline_fare),
+          formatInr(row.simulated_fare),
+          deltaText,
+        ];
+        vals.forEach((val, idx) => {
+          const td = document.createElement("td");
+          td.textContent = val;
+          if (idx === 3) td.className = "col-final";
+          tr.appendChild(td);
+        });
+        simFareComparisonTbody.appendChild(tr);
+      });
+    }
+
+    const baseRec = data.baseline_recommendations || {};
+    const simRec = data.simulated_recommendations || {};
+    if (simRecCheapestBase) {
+      simRecCheapestBase.textContent = `Baseline: ${formatRecShort(baseRec.cheapest, false)}`;
+    }
+    if (simRecCheapestSim) {
+      simRecCheapestSim.textContent = `Simulated: ${formatRecShort(simRec.cheapest, false)}`;
+    }
+    if (simRecFastestBase) {
+      simRecFastestBase.textContent = `Baseline: ${formatRecShort(baseRec.fastest, true)}`;
+    }
+    if (simRecFastestSim) {
+      simRecFastestSim.textContent = `Simulated: ${formatRecShort(simRec.fastest, true)}`;
+    }
+    if (simRecBestBase) {
+      const baseScore = baseRec.best_overall?.scores?.weighted_score;
+      simRecBestBase.textContent =
+        `Baseline: ${formatRecShort(baseRec.best_overall, false)}` +
+        (baseScore !== undefined ? ` (Score ${Number(baseScore).toFixed(4)})` : "");
+    }
+    if (simRecBestSim) {
+      const simScore = simRec.best_overall?.scores?.weighted_score;
+      simRecBestSim.textContent =
+        `Simulated: ${formatRecShort(simRec.best_overall, false)}` +
+        (simScore !== undefined ? ` (Score ${Number(simScore).toFixed(4)})` : "");
+    }
+
+    if (simResultsBody) simResultsBody.hidden = false;
+  }
+
+  async function runSimulation() {
+    if (!Array.isArray(state.routes) || !state.routes.length) {
+      showSimFeedback(
+        simStatusBanner,
+        "Please select pickup and destination locations and compute a route first.",
+        "error"
+      );
+      return;
+    }
+
+    const validatedDemand = readValidatedDemandMultiplier();
+    if (validatedDemand === null) {
+      showSimFeedback(simStatusBanner, "Demand multiplier must be between 1.0 and 2.0.", "error");
+      return;
+    }
+    syncDemandMultiplierUi(validatedDemand);
+
+    const traffic = simTrafficSelect ? simTrafficSelect.value : "normal";
+    const weather = simWeatherSelect ? simWeatherSelect.value : "clear";
+
+    if (simRunBtn) simRunBtn.disabled = true;
+    if (simRunLabel) simRunLabel.textContent = "Running Simulation...";
+    showSimFeedback(simStatusBanner, "Running dynamic scenario simulation...", "info");
+
+    const routeCandidates = state.routes.map((route, idx) => ({
+      route_index: idx,
+      route_name: route.summary || (idx === 0 ? "Primary Route" : `Alternative ${idx}`),
+      distance_km: route.distance_km,
+      duration_minutes: route.duration_minutes,
+    }));
+
+    try {
+      const response = await fetch("/api/simulate", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({
+          routes: routeCandidates,
+          vehicle: getSelectedVehicleId(),
+          traffic,
+          weather,
+          demand_multiplier: validatedDemand,
+          selected_route_index: state.activeRouteIndex,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok || data.status !== "success") {
+        throw new Error(data.message || `Simulation failed (HTTP ${response.status}).`);
+      }
+      renderSimulationResults(data);
+    } catch (error) {
+      showSimFeedback(simStatusBanner, error.message || "Unable to run scenario simulation.", "error");
+      showSimFeedback(simFeedback, error.message || "Unable to run scenario simulation.", "error");
+    } finally {
+      if (simRunBtn) simRunBtn.disabled = false;
+      if (simRunLabel) simRunLabel.textContent = "Run Simulation";
+    }
+  }
+
+  async function resetSimulationToBaseline() {
+    if (simTrafficSelect) simTrafficSelect.value = "normal";
+    if (simWeatherSelect) simWeatherSelect.value = "clear";
+    syncDemandMultiplierUi(1.0);
+
+    if (state.routes.length > 0) {
+      const activeRoute = state.routes[state.activeRouteIndex];
+      showFormFeedback(formatRouteFeedback(activeRoute, state.activeRouteIndex), "info");
+      await Promise.all([compareFaresForActiveRoute(), recommendForAvailableRoutes()]);
+      await runSimulation();
+    } else {
+      resetSimulationResultsUi();
+    }
+  }
+
+  /* -------------------------------------------------------
      Wire Compare Page Controls
   ------------------------------------------------------- */
   if (compareForm) {
@@ -1265,6 +1570,7 @@
           showFormFeedback(formatRouteFeedback(activeRoute, state.activeRouteIndex), "info");
           compareFaresForActiveRoute();
           recommendForAvailableRoutes();
+          syncSimulationAfterContextChange();
         }
       });
     });
@@ -1272,6 +1578,7 @@
     if (demandRangeInput && demandNumberInput) {
       demandRangeInput.addEventListener("input", () => {
         syncDemandMultiplierUi(demandRangeInput.value);
+        markSimulationStale();
         if (state.routes.length > 0) {
           compareFaresForActiveRoute();
           recommendForAvailableRoutes();
@@ -1285,12 +1592,34 @@
           return;
         }
         syncDemandMultiplierUi(validated);
+        markSimulationStale();
         if (state.routes.length > 0) {
           const activeRoute = state.routes[state.activeRouteIndex];
           showFormFeedback(formatRouteFeedback(activeRoute, state.activeRouteIndex), "info");
           compareFaresForActiveRoute();
           recommendForAvailableRoutes();
         }
+      });
+    }
+
+    if (simTrafficSelect) {
+      simTrafficSelect.addEventListener("change", () => {
+        markSimulationStale();
+      });
+    }
+    if (simWeatherSelect) {
+      simWeatherSelect.addEventListener("change", () => {
+        markSimulationStale();
+      });
+    }
+    if (simRunBtn) {
+      simRunBtn.addEventListener("click", () => {
+        runSimulation();
+      });
+    }
+    if (simResetBtn) {
+      simResetBtn.addEventListener("click", () => {
+        resetSimulationToBaseline();
       });
     }
   }

@@ -50,6 +50,10 @@
   box-sizing: border-box;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 html,
 body {
   margin: 0;
@@ -925,6 +929,16 @@ code {
 }
 
 /* Recommendations & Provider Cards */
+.recommendation-scope-note {
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  background-color: var(--info-soft);
+  border: 1px solid #bfdbfe;
+  border-radius: var(--radius-sm);
+  padding: 7px 11px;
+  margin-bottom: 12px;
+}
+
 .recommendation-strip {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -1199,11 +1213,110 @@ code {
   color: var(--navy-900);
 }
 
+/* Dynamic Scenario Simulator (Milestone 7) */
+.simulator-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sim-caption {
+  margin-top: -4px;
+}
+
+.sim-controls-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+
+.sim-select {
+  padding-left: 12px;
+  cursor: pointer;
+}
+
+.sim-demand-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+  background-color: var(--bg-muted);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  padding: 8px 12px;
+}
+
+.sim-actions-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 10px;
+}
+
+.alert-box.alert-warning {
+  background-color: var(--warning-soft);
+  border-color: #fde68a;
+  color: #92400e;
+}
+
+.simulator-results-panel.sim-stale #sim-results-body {
+  opacity: 0.62;
+  transition: opacity var(--transition-fast);
+}
+
+.sim-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.sim-impact-box {
+  background-color: var(--info-soft);
+  border-color: #bfdbfe;
+  color: var(--navy-900);
+  margin-bottom: 16px;
+}
+
+.sim-comparison-block {
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sim-rec-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+
+@media (max-width: 880px) {
+  .sim-metrics-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .sim-rec-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 520px) {
+  .sim-controls-grid,
+  .sim-actions-row,
+  .sim-metrics-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* Loading Skeletons */
 .skeleton-lines {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.skeleton-lines[hidden] {
+  display: none;
 }
 
 .skeleton-line {

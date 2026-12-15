@@ -23,11 +23,12 @@ def create_app(config_class: type[Config] = Config) -> Flask:
     Path(app.instance_path).mkdir(parents=True, exist_ok=True)
     _configure_logging(app)
 
-    # Initialize backend location, routing, fare, and recommendation services
+    # Initialize backend location, routing, fare, recommendation, and simulation services
     from ridecompare.services.location_service import LocationService
     from ridecompare.services.routing_service import RoutingService
     from ridecompare.services.fare_service import FareService
     from ridecompare.services.recommendation_service import RecommendationService
+    from ridecompare.services.simulation_service import SimulationService
 
     app.extensions["location_service"] = LocationService(
         provider=app.config["GEOCODING_PROVIDER"],
@@ -55,6 +56,10 @@ def create_app(config_class: type[Config] = Config) -> Flask:
     app.extensions["fare_service"] = FareService()
     app.extensions["recommendation_service"] = RecommendationService(
         fare_service=app.extensions["fare_service"],
+    )
+    app.extensions["simulation_service"] = SimulationService(
+        fare_service=app.extensions["fare_service"],
+        recommendation_service=app.extensions["recommendation_service"],
     )
 
     # Register blueprints

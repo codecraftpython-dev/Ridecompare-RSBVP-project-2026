@@ -41,10 +41,13 @@ def home():
         if ctx["map_provider"] == "google"
         else ""
     )
+    sim_service = current_app.extensions.get("simulation_service")
+    sim_config = sim_service.get_simulation_config_metadata() if sim_service else {}
     return render_template(
         "index.html",
         **ctx,
         google_maps_browser_key=browser_key,
+        simulation_config=sim_config,
     )
 
 

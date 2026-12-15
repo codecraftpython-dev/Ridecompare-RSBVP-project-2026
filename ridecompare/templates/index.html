@@ -178,12 +178,52 @@
 
     <div class="subpanel-divider"></div>
 
-    <div class="simulator-preview">
+    <div id="scenario-simulator-controls" class="simulator-section" aria-labelledby="simulator-controls-heading">
       <div class="subpanel-header">
-        <h3 class="subpanel-title">Dynamic Pricing Simulator</h3>
-        <span class="badge badge-neutral">Milestone 7</span>
+        <h3 id="simulator-controls-heading" class="subpanel-title">Dynamic Scenario Simulator</h3>
+        <span class="badge badge-accent">Milestone 7</span>
       </div>
-      <p class="muted-text">Traffic, demand multiplier, and weather scenario controls will attach here once the mathematical fare engine is active.</p>
+      <p class="muted-text sim-caption">Model traffic congestion, weather, and demand scenarios against the Google route baseline.</p>
+
+      <div class="sim-controls-grid">
+        <div class="form-field">
+          <label for="sim-traffic-select" class="field-label">Traffic Condition</label>
+          <select id="sim-traffic-select" name="traffic" class="text-input sim-select">
+            {% for opt in simulation_config.get('traffic_conditions', []) %}
+            <option value="{{ opt.id }}">{{ opt.label }} ({{ "%.2f"|format(opt.multiplier) }}x)</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="form-field">
+          <label for="sim-weather-select" class="field-label">Weather Condition</label>
+          <select id="sim-weather-select" name="weather" class="text-input sim-select">
+            {% for opt in simulation_config.get('weather_conditions', []) %}
+            <option value="{{ opt.id }}">{{ opt.label }} ({{ "%.2f"|format(opt.multiplier) }}x)</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <div class="sim-demand-summary">
+        <span>Active Demand Multiplier:</span>
+        <strong id="sim-demand-readout">1.0x</strong>
+      </div>
+
+      <div id="sim-status-banner" class="alert-box" role="status" aria-live="polite" hidden></div>
+
+      <div class="sim-actions-row">
+        <button id="sim-run-btn" type="button" class="btn-outline-animated btn-primary-outline">
+          <span id="sim-run-label">Run Simulation</span>
+        </button>
+        <button id="sim-reset-btn" type="button" class="btn-outline-animated btn-swap">
+          Reset to Baseline
+        </button>
+      </div>
+
+      <small class="field-hint">
+        Traffic and weather multipliers are illustrative simulation assumptions, not live measurements.
+      </small>
     </div>
   </section>
 
@@ -267,6 +307,10 @@
 
       <div id="fare-feedback" class="alert-box" role="status" aria-live="polite" hidden></div>
 
+      <div id="recommendation-scope-note" class="recommendation-scope-note" role="note">
+        <strong>Route Scope:</strong> Recommendation cards below evaluate <strong>all available distinct routes</strong> for the selected vehicle, while the map and provider fare cards show the <strong>currently selected route</strong>.
+      </div>
+
       <div id="recommendation-strip" class="recommendation-strip" aria-label="Recommendation categories">
         <article id="rec-cheapest-card" class="rec-slot">
           <div class="rec-slot-head">
@@ -317,7 +361,7 @@
 
           <div class="fare-breakdown-container" data-fare-breakdown hidden></div>
 
-          <div class="skeleton-lines" data-fare-skeleton aria-hidden="true">
+          <div class="skeleton-lines" data-fare-skeleton aria-hidden="true" hidden>
             <div class="skeleton-line w-75"></div>
             <div class="skeleton-line w-50"></div>
           </div>
@@ -347,6 +391,85 @@
             </thead>
             <tbody id="all-combinations-tbody"></tbody>
           </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Baseline vs Scenario Simulation Results (Milestone 7) -->
+    <section id="simulator-results-panel" class="panel simulator-results-panel" aria-labelledby="simulator-results-heading">
+      <div class="panel-header">
+        <div>
+          <h2 id="simulator-results-heading" class="panel-title">Scenario Simulation Comparison</h2>
+          <p id="sim-results-subtitle" class="panel-subtitle">Select traffic, weather, and demand conditions and click Run Simulation to compare against baseline.</p>
+        </div>
+        <span id="sim-results-badge" class="badge badge-neutral">Awaiting Scenario</span>
+      </div>
+
+      <div id="sim-feedback" class="alert-box" role="status" aria-live="polite" hidden></div>
+
+      <div id="sim-results-body" hidden>
+        <div class="sim-metrics-grid">
+          <div class="kpi-card">
+            <span class="kpi-label">Baseline Duration</span>
+            <strong id="sim-baseline-duration" class="kpi-value">-- min</strong>
+            <span class="kpi-meta">Google Routes baseline</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Simulated Duration</span>
+            <strong id="sim-simulated-duration" class="kpi-value">-- min</strong>
+            <span id="sim-duration-multipliers-meta" class="kpi-meta">Traffic &times; Weather</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Additional Delay</span>
+            <strong id="sim-additional-delay" class="kpi-value">+0.0 min</strong>
+            <span class="kpi-meta">Simulated minus baseline</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Delay Percentage</span>
+            <strong id="sim-delay-percent" class="kpi-value">+0.0%</strong>
+            <span class="kpi-meta">Relative duration impact</span>
+          </div>
+        </div>
+
+        <div id="sim-impact-summary" class="fare-disclaimer-box sim-impact-box" role="status"></div>
+
+        <div class="sim-comparison-block">
+          <h3 class="subpanel-title">Baseline vs Simulated Provider Fares</h3>
+          <div class="table-scroll">
+            <table class="combinations-table" aria-label="Baseline versus simulated provider fare comparison">
+              <thead>
+                <tr>
+                  <th>Provider Model</th>
+                  <th>Vehicle</th>
+                  <th>Baseline Fare (1.0x)</th>
+                  <th>Simulated Fare</th>
+                  <th>Fare Difference</th>
+                </tr>
+              </thead>
+              <tbody id="sim-fare-comparison-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="sim-comparison-block">
+          <h3 class="subpanel-title">Baseline vs Simulated Recommendations</h3>
+          <div class="sim-rec-grid">
+            <div class="rec-slot">
+              <span class="rec-tag rec-cheapest">Cheapest Ride</span>
+              <span id="sim-rec-cheapest-base" class="rec-meta">Baseline: --</span>
+              <strong id="sim-rec-cheapest-sim" class="rec-primary">Simulated: --</strong>
+            </div>
+            <div class="rec-slot">
+              <span class="rec-tag rec-fastest">Fastest Route</span>
+              <span id="sim-rec-fastest-base" class="rec-meta">Baseline: --</span>
+              <strong id="sim-rec-fastest-sim" class="rec-primary">Simulated: --</strong>
+            </div>
+            <div class="rec-slot">
+              <span class="rec-tag rec-best">Best Overall</span>
+              <span id="sim-rec-best-base" class="rec-meta">Baseline: --</span>
+              <strong id="sim-rec-best-sim" class="rec-primary">Simulated: --</strong>
+            </div>
+          </div>
         </div>
       </div>
     </section>

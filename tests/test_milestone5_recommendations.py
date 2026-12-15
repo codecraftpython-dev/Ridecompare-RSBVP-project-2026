@@ -493,6 +493,24 @@ vm.runInNewContext(fs.readFileSync({json.dumps(str(app_js_path))}, 'utf8'), sand
         self.assertEqual(proc.returncode, 0, msg=f"stderr={proc.stderr}\nstdout={proc.stdout}")
         self.assertIn("MILESTONE5_UI_OK", proc.stdout)
 
+    def test_ui_audit_skeleton_hidden_css_and_route_scope_label(self) -> None:
+        home_resp = self.client.get("/")
+        self.assertEqual(home_resp.status_code, 200)
+        html = home_resp.get_data(as_text=True)
+        self.assertIn("recommendation-scope-note", html)
+        self.assertIn("all available distinct routes", html)
+        self.assertIn("currently selected route", html)
+        self.assertIn("Milestone ", html)
+
+        css_resp = self.client.get("/static/css/styles.css")
+        try:
+            self.assertEqual(css_resp.status_code, 200)
+            css = css_resp.get_data(as_text=True)
+        finally:
+            css_resp.close()
+        self.assertIn("[hidden]", css)
+        self.assertIn(".skeleton-lines[hidden]", css)
+
 
 if __name__ == "__main__":
     unittest.main()

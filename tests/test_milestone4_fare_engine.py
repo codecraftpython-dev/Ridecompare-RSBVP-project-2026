@@ -494,6 +494,7 @@ vm.runInNewContext(fs.readFileSync({json.dumps(str(app_js_path))}, 'utf8'), sand
 
   if (compareCalls.length !== 1) throw new Error('Expected 1 compare call');
   if (providerCards.uber._parts.amount.textContent !== '₹90.00') throw new Error('Expected Uber Bike ₹90.00');
+  if (providerCards.uber._parts.skeleton.hidden !== true) throw new Error('Expected skeleton hidden after fare render');
   if (elements['all-combinations-tbody'].children.length !== 9) throw new Error('Expected 9 rows in table');
 
   // Switch vehicle to Auto and demand to 1.5x

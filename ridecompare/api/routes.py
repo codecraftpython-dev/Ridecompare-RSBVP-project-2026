@@ -8,6 +8,7 @@ from flask import Blueprint, current_app, jsonify, request
 from ridecompare.services.fare_service import FareValidationError
 from ridecompare.services.geo_validation import CoordinateValidationError, parse_coordinate_point
 from ridecompare.services.recommendation_service import RecommendationValidationError
+from ridecompare.services.simulation_service import SimulationValidationError
 from ridecompare.services.location_service import (
     LocationProviderError,
     LocationTimeoutError,
@@ -80,6 +81,9 @@ def public_config():
                 "geocoding_provider": current_app.config["GEOCODING_PROVIDER"],
                 "map_provider": map_provider,
                 "google_maps_configured": bool(has_browser_key and has_server_key),
+                "simulation_options": current_app.extensions[
+                    "simulation_service"
+                ].get_simulation_config_metadata(),
                 "data_policy_notice": (
                     "All provider fares are model-based estimates calculated from "
                     "configurable mathematical pricing parameters, not live provider quotations."
@@ -410,6 +414,82 @@ def recommend_rides():
             demand_multiplier=demand_multiplier,
         )
     except RecommendationValidationError as exc:
+        return _api_error("Validation Error", str(exc), 400)
+
+    return jsonify({"status": "success", **result}), 200
+
+
+@api_bp.post("/simulate")
+def simulate_scenario():
+    """Simulate traffic, weather, and demand multiplier impacts on durations, fares, and rankings."""
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return _api_error("Validation Error", "Request body must be a valid JSON object.", 400)
+
+    vehicle = payload.get("vehicle")
+    if vehicle is None and "vehicle_category" in payload:
+        vehicle = payload.get("vehicle_category")
+
+    traffic = payload.get("traffic")
+    if traffic is None and "traffic_condition" in payload:
+        traffic = payload.get("traffic_condition")
+
+    weather = payload.get("weather")
+    if weather is None and "weather_condition" in payload:
+        weather = payload.get("weather_condition")
+
+    demand_multiplier = payload.get("demand_multiplier")
+    selected_route_index = payload.get("selected_route_index")
+
+    routes_input = payload.get("routes")
+    if routes_input is None and ("pickup" in payload or "destination" in payload):
+        try:
+            p_lat, p_lon = parse_coordinate_point(payload.get("pickup"), label="pickup")
+            d_lat, d_lon = parse_coordinate_point(payload.get("destination"), label="destination")
+        except CoordinateValidationError as exc:
+            return _api_error("Validation Error", str(exc), 400)
+
+        routing_service = current_app.extensions["routing_service"]
+        try:
+            route_data = routing_service.get_route(p_lat, p_lon, d_lat, d_lon)
+        except RouteValidationError as exc:
+            return _api_error("Validation Error", str(exc), 400)
+        except RouteNotFoundError as exc:
+            return _api_error("Route Not Found", str(exc), 404)
+        except RouteTimeoutError as exc:
+            return _api_error("Gateway Timeout", str(exc), 504)
+        except RouteProviderError as exc:
+            return _api_error("Bad Gateway", str(exc), 502)
+
+        routes_input = [
+            {
+                "route_index": 0,
+                "route_name": route_data.get("summary") or "Primary Route",
+                "distance_km": route_data["distance_km"],
+                "duration_minutes": route_data["duration_minutes"],
+            }
+        ]
+        for idx, alt in enumerate(route_data.get("alternative_routes", []), start=1):
+            routes_input.append(
+                {
+                    "route_index": idx,
+                    "route_name": alt.get("summary") or f"Alternative {idx}",
+                    "distance_km": alt["distance_km"],
+                    "duration_minutes": alt["duration_minutes"],
+                }
+            )
+
+    simulation_service = current_app.extensions["simulation_service"]
+    try:
+        result = simulation_service.simulate(
+            routes=routes_input,
+            vehicle=vehicle,
+            traffic=traffic,
+            weather=weather,
+            demand_multiplier=demand_multiplier,
+            selected_route_index=selected_route_index,
+        )
+    except SimulationValidationError as exc:
         return _api_error("Validation Error", str(exc), 400)
 
     return jsonify({"status": "success", **result}), 200

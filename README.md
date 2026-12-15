@@ -8,7 +8,7 @@ RideCompare is a full-stack mobility modelling application built with Python 3.1
 
 ---
 
-## Current Progress: Milestone 5 Implemented (Intelligent Recommendation Algorithm)
+## Current Progress: Milestone 7 Implemented (Interactive Dynamic Transportation Scenario Simulator)
 
 ### Implemented in Milestone 1
 - Modular project layout separating Flask factory, web routes, REST API routes, and packages for services, fare/recommendation/simulation engines, and SQLite persistence.
@@ -88,16 +88,30 @@ RideCompare is a full-stack mobility modelling application built with Python 3.1
       - `T = (20 - 20) / (25 - 20) = 0.0000`
       - `Active Score = (0.50 × 0.4118 + 0.30 × 0.0000) / 0.80 = 0.2574` (lower than Route 0 Rapido's `0.3750`).
 
+### Implemented in Milestone 7 (Interactive Dynamic Transportation Scenario Simulator)
+> **Simulation Assumptions Disclaimer:** Traffic and weather multipliers in RideCompare are illustrative simulation assumptions, not live traffic/weather measurements or commercial provider pricing rules.
+
+- **Centralized Simulation Assumptions (`ridecompare/simulation_config.py`):**
+  - **Traffic Multipliers:** `Normal = 1.00`, `Moderate = 1.20`, `Heavy = 1.50`
+  - **Weather Multipliers:** `Clear = 1.00`, `Rainy = 1.15`
+  - **Demand Multiplier:** `1.0x` to `2.0x` (validated and applied once inside `FareService`).
+- **Duration & Impact Equations (`ridecompare/services/simulation_service.py`):**
+  - `Simulated Duration = Baseline Duration × Traffic Multiplier × Weather Multiplier` *(original Google Routes API distance and geometry remain unchanged; no additional routing calls are made)*
+  - `Additional Delay = Simulated Duration − Baseline Duration`
+  - `Delay Percentage = (Additional Delay / Baseline Duration) × 100` *(safely returns `0.0%` when baseline duration is `0`)*
+- **Fare & Recommendation Recalculation (`POST /api/simulate`):**
+  - Reuses `FareService` with original distance, simulated duration, and selected demand multiplier across all available distinct routes and all 9 `(provider, vehicle)` combinations per route.
+  - Reuses `RecommendationService` with simulated route durations and recalculated fares to produce updated **Cheapest Ride**, **Fastest Route**, and **Best Overall** rankings alongside full **Baseline vs Simulated** comparisons.
+- **Dashboard Simulator UI (`index.html`, `app.js`):**
+  - Provides Traffic selector, Weather selector, Demand Multiplier slider/input, **Run Simulation**, and **Reset to Baseline** controls, displaying stale-input warnings whenever parameters change before re-running.
+
 ### Public API Usage Limitations
 - Public Nominatim and OSRM demo servers enforce strict rate limits and are suitable for academic/exhibition demonstration, not high-volume production traffic. Set `GEOCODING_BASE_URL` and `ROUTING_BASE_URL` in `.env` to point to self-hosted or commercial instances when scaling.
 
 ### Remaining Milestones
-- **Milestone 3:** Extended map controls & route inspection refinements.
-- **Milestone 4:** Configurable mathematical fare engine and breakdown responses.
-- **Milestone 5:** Live provider comparison cards on `/`.
-- **Milestone 6:** Multi-factor intelligent recommendation engine (`Cheapest`, `Fastest`, `Best Overall`).
-- **Milestone 7:** Interactive Dynamic Pricing Simulator (traffic, demand, weather).
-- **Milestone 8:** SQLite persistence (`journeys`, `fare_results`, `scenarios`, `research_tests`), Journey History search/filtering, and Chart.js Analytics Dashboard.
+*(Milestones 1–7 of the 10-milestone roadmap are complete.)*
+
+- **Milestone 8 (Next):** SQLite persistence (`journeys`, `fare_results`, `scenarios`, `research_tests`), Journey History search/filtering, and Chart.js Analytics Dashboard.
 - **Milestone 9:** Research & Experimental Module with CSV dataset export.
 - **Milestone 10:** Offline Exhibition Demo Mode, full test verification, and deployment configuration.
 
