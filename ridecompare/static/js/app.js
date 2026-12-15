@@ -1,9 +1,9 @@
 /**
- * RideCompare Frontend Controller (Milestone 3: Google Maps Platform Integration)
+ * RideCompare Frontend Controller (Milestone 4: Mathematical Fare Engine)
  * Handles responsive navigation, API health checks, debounced server-side location
  * autocomplete/details (Places API New / Nominatim), route calculation via
  * POST /api/routes (Routes API / OSRM), Google Maps JS API & Leaflet map rendering,
- * and interactive alternative route selection.
+ * interactive alternative route selection, and backend fare comparison via POST /api/compare.
  */
 
 (function () {
@@ -26,10 +26,21 @@
   const compareSubmitLabel = document.getElementById("compare-submit-label");
   const formFeedback = document.getElementById("form-feedback");
 
+  const demandRangeInput = document.getElementById("demand-multiplier-range");
+  const demandNumberInput = document.getElementById("demand-multiplier-input");
+  const demandBadge = document.getElementById("demand-multiplier-badge");
+
   const distanceValueEl = document.getElementById("route-distance-value");
   const durationValueEl = document.getElementById("route-duration-value");
   const alternativesBar = document.getElementById("route-alternatives-bar");
   const alternativesList = document.getElementById("route-alternatives-list");
+
+  const fareFeedback = document.getElementById("fare-feedback");
+  const fareResultsSubtitle = document.getElementById("fare-results-subtitle");
+  const providerCardsGrid = document.getElementById("provider-cards-grid");
+  const allCombinationsSection = document.getElementById("all-combinations-section");
+  const allCombinationsTbody = document.getElementById("all-combinations-tbody");
+  const combinationsMeta = document.getElementById("combinations-meta");
 
   const mapEmptyOverlay = document.getElementById("map-empty-overlay");
   const mapLoadingOverlay = document.getElementById("map-loading-overlay");
@@ -43,6 +54,8 @@
     destination: null,
     routes: [],
     activeRouteIndex: 0,
+    demandMultiplier: 1.0,
+    lastComparison: null,
     mapProvider: mapConfig.provider || "leaflet",
     map: null,
     routeLayerGroup: null,
@@ -132,11 +145,38 @@
     if (variant === "error") el.classList.add("hint-error");
   }
 
-  function getSelectedVehicleLabel() {
+  function getSelectedVehicleId() {
     const selectedVehicle = compareForm
       ? compareForm.querySelector('input[name="vehicle"]:checked')
       : null;
-    return selectedVehicle ? selectedVehicle.value.toUpperCase() : "BIKE";
+    return selectedVehicle && selectedVehicle.value ? selectedVehicle.value.toLowerCase() : "bike";
+  }
+
+  function getSelectedVehicleLabel() {
+    return getSelectedVehicleId().toUpperCase();
+  }
+
+  function formatInr(value) {
+    const num = Number(value);
+    if (!Number.isFinite(num)) return "--";
+    return `₹${num.toFixed(2)}`;
+  }
+
+  function readValidatedDemandMultiplier() {
+    const raw = demandNumberInput ? demandNumberInput.value : state.demandMultiplier;
+    const parsed = Number(raw);
+    if (!Number.isFinite(parsed) || parsed < 1.0 || parsed > 2.0) {
+      return null;
+    }
+    return Math.round(parsed * 100) / 100;
+  }
+
+  function syncDemandMultiplierUi(value) {
+    const clamped = Math.min(2.0, Math.max(1.0, Number(value) || 1.0));
+    state.demandMultiplier = Math.round(clamped * 100) / 100;
+    if (demandRangeInput) demandRangeInput.value = state.demandMultiplier.toFixed(1);
+    if (demandNumberInput) demandNumberInput.value = state.demandMultiplier.toFixed(1);
+    if (demandBadge) demandBadge.textContent = `${state.demandMultiplier.toFixed(1)}x`;
   }
 
   /* -------------------------------------------------------
@@ -469,7 +509,7 @@
   function formatRouteFeedback(route, idx) {
     const label = idx === 0 ? "Primary route" : `Alternative route ${idx}`;
     const summaryPart = route.summary ? ` via ${route.summary}` : "";
-    return `${label}${summaryPart} ready (${Number(route.distance_km).toFixed(2)} km, ${Number(route.duration_minutes).toFixed(1)} min) for ${getSelectedVehicleLabel()}. Provider fare calculations activate in Milestone 4.`;
+    return `${label}${summaryPart} ready (${Number(route.distance_km).toFixed(2)} km, ${Number(route.duration_minutes).toFixed(1)} min) for ${getSelectedVehicleLabel()} at ${state.demandMultiplier.toFixed(1)}x demand.`;
   }
 
   async function selectAlternativeRoute(idx) {
@@ -478,6 +518,7 @@
     await renderRouteOnMap();
     renderAlternativesBar();
     showFormFeedback(formatRouteFeedback(state.routes[idx], idx), "info");
+    await compareFaresForActiveRoute();
   }
 
   function renderAlternativesBar() {
@@ -769,8 +810,11 @@
       renderAlternativesBar();
 
       showFormFeedback(formatRouteFeedback(primary, 0), "info");
+      await compareFaresForActiveRoute();
     } catch (error) {
       state.routes = [];
+      state.lastComparison = null;
+      resetFareComparisonUi();
       updateRouteMetrics(null);
       if (alternativesBar) alternativesBar.hidden = true;
       const message = error.message || "Unable to fetch road route.";
@@ -779,6 +823,218 @@
     } finally {
       if (compareSubmitBtn) compareSubmitBtn.disabled = false;
       if (compareSubmitLabel) compareSubmitLabel.textContent = "Compare Rides";
+    }
+  }
+
+  /* -------------------------------------------------------
+     Fare Comparison Flow (POST /api/compare)
+  ------------------------------------------------------- */
+  function showFareFeedback(message, type) {
+    if (!fareFeedback) return;
+    fareFeedback.textContent = message;
+    fareFeedback.className = `alert-box ${type === "error" ? "alert-error" : "alert-info"}`;
+    fareFeedback.hidden = false;
+  }
+
+  function hideFareFeedback() {
+    if (fareFeedback) fareFeedback.hidden = true;
+  }
+
+  function resetFareComparisonUi() {
+    hideFareFeedback();
+    if (allCombinationsSection) allCombinationsSection.hidden = true;
+    if (allCombinationsTbody) allCombinationsTbody.innerHTML = "";
+    if (!providerCardsGrid) return;
+
+    const cards = providerCardsGrid.querySelectorAll("[data-provider-card]");
+    cards.forEach((card) => {
+      card.classList.add("provider-card-empty");
+      const badge = card.querySelector("[data-vehicle-badge]");
+      const amount = card.querySelector("[data-fare-amount]");
+      const caption = card.querySelector("[data-fare-caption]");
+      const breakdownEl = card.querySelector("[data-fare-breakdown]");
+      const skeleton = card.querySelector("[data-fare-skeleton]");
+      if (badge) badge.textContent = "Estimate";
+      if (amount) amount.textContent = "--";
+      if (caption) caption.textContent = "Select locations and compare rides to calculate estimated fare";
+      if (breakdownEl) {
+        breakdownEl.innerHTML = "";
+        breakdownEl.hidden = true;
+      }
+      if (skeleton) skeleton.hidden = false;
+    });
+  }
+
+  function appendBreakdownRow(listEl, label, valueText, extraClass) {
+    const li = document.createElement("li");
+    li.className = extraClass ? `fare-breakdown-row ${extraClass}` : "fare-breakdown-row";
+    const span = document.createElement("span");
+    span.textContent = label;
+    const strong = document.createElement("strong");
+    strong.textContent = valueText;
+    li.appendChild(span);
+    li.appendChild(strong);
+    listEl.appendChild(li);
+  }
+
+  function renderFareComparisonResults(comparisonData) {
+    if (!comparisonData || !Array.isArray(comparisonData.results)) return;
+    state.lastComparison = comparisonData;
+    hideFareFeedback();
+
+    const selectedVehicleId = getSelectedVehicleId();
+    const journey = comparisonData.journey || {};
+
+    if (fareResultsSubtitle) {
+      fareResultsSubtitle.textContent =
+        `Model estimates for ${Number(journey.distance_km).toFixed(2)} km, ` +
+        `${Number(journey.duration_minutes).toFixed(1)} min at ` +
+        `${Number(journey.demand_multiplier || 1.0).toFixed(1)}x demand.`;
+    }
+
+    const activeVehicleEstimates =
+      (comparisonData.by_vehicle && comparisonData.by_vehicle[selectedVehicleId]) || [];
+
+    if (providerCardsGrid) {
+      activeVehicleEstimates.forEach((item) => {
+        const card = providerCardsGrid.querySelector(`[data-provider-card="${item.provider}"]`);
+        if (!card) return;
+        card.classList.remove("provider-card-empty");
+
+        const badge = card.querySelector("[data-vehicle-badge]");
+        const amount = card.querySelector("[data-fare-amount]");
+        const caption = card.querySelector("[data-fare-caption]");
+        const breakdownEl = card.querySelector("[data-fare-breakdown]");
+        const skeleton = card.querySelector("[data-fare-skeleton]");
+
+        if (badge) badge.textContent = item.vehicle_name;
+        if (amount) amount.textContent = formatInr(item.estimated_fare);
+        if (caption) {
+          caption.textContent =
+            `${item.provider_model_label} · ${item.vehicle_name} estimate (${comparisonData.currency})`;
+        }
+        if (skeleton) skeleton.hidden = true;
+
+        if (breakdownEl) {
+          breakdownEl.innerHTML = "";
+          const list = document.createElement("ul");
+          list.className = "fare-breakdown-list";
+          const b = item.breakdown;
+
+          appendBreakdownRow(list, "Base fare", formatInr(b.base_fare));
+          appendBreakdownRow(
+            list,
+            `Distance charge (${Number(journey.distance_km).toFixed(2)} km)`,
+            formatInr(b.distance_charge)
+          );
+          appendBreakdownRow(
+            list,
+            `Time charge (${Number(journey.duration_minutes).toFixed(1)} min)`,
+            formatInr(b.time_charge)
+          );
+          if (b.minimum_fare_applied) {
+            appendBreakdownRow(
+              list,
+              `Min. fare adjustment (min ${formatInr(b.minimum_fare)})`,
+              `+${formatInr(b.minimum_fare_adjustment)}`,
+              "row-highlight"
+            );
+          }
+          appendBreakdownRow(
+            list,
+            `Demand adjustment (${Number(b.demand_multiplier).toFixed(1)}x)`,
+            `+${formatInr(b.demand_adjustment)}`
+          );
+          appendBreakdownRow(
+            list,
+            "Additional fixed charges",
+            formatInr(b.additional_fixed_charges)
+          );
+          appendBreakdownRow(list, "Final estimated fare", formatInr(b.final_fare), "row-total");
+
+          breakdownEl.appendChild(list);
+          breakdownEl.hidden = false;
+        }
+      });
+    }
+
+    if (allCombinationsSection && allCombinationsTbody) {
+      allCombinationsTbody.innerHTML = "";
+      comparisonData.results.forEach((item) => {
+        const b = item.breakdown;
+        const tr = document.createElement("tr");
+        if (item.vehicle === selectedVehicleId) {
+          tr.className = "row-selected-vehicle";
+        }
+
+        const cells = [
+          item.provider_model_label,
+          item.vehicle_name,
+          formatInr(b.base_fare),
+          formatInr(b.distance_charge),
+          formatInr(b.time_charge),
+          b.minimum_fare_applied ? `+${formatInr(b.minimum_fare_adjustment)}` : formatInr(0),
+          `+${formatInr(b.demand_adjustment)}`,
+          formatInr(b.additional_fixed_charges),
+          formatInr(b.final_fare),
+        ];
+
+        cells.forEach((textVal, idx) => {
+          const td = document.createElement("td");
+          td.textContent = textVal;
+          if (idx === cells.length - 1) td.className = "col-final";
+          tr.appendChild(td);
+        });
+        allCombinationsTbody.appendChild(tr);
+      });
+
+      if (combinationsMeta) {
+        combinationsMeta.textContent =
+          `${comparisonData.results.length} combinations · ${comparisonData.currency} · ` +
+          `${Number(journey.demand_multiplier || 1.0).toFixed(1)}x demand`;
+      }
+      allCombinationsSection.hidden = false;
+    }
+  }
+
+  async function compareFaresForActiveRoute() {
+    const activeRoute = state.routes[state.activeRouteIndex];
+    if (!activeRoute) return;
+
+    const validatedDemand = readValidatedDemandMultiplier();
+    if (validatedDemand === null) {
+      showFareFeedback("Demand multiplier must be between 1.0 and 2.0.", "error");
+      return;
+    }
+    syncDemandMultiplierUi(validatedDemand);
+
+    try {
+      const response = await fetch("/api/compare", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({
+          distance_km: activeRoute.distance_km,
+          duration_minutes: activeRoute.duration_minutes,
+          vehicle: getSelectedVehicleId(),
+          demand_multiplier: validatedDemand,
+          route: {
+            summary: activeRoute.summary || null,
+            route_index: state.activeRouteIndex,
+            pickup_name: state.pickup ? state.pickup.display_name : null,
+            destination_name: state.destination ? state.destination.display_name : null,
+          },
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok || data.status !== "success") {
+        throw new Error(data.message || `Fare calculation failed (HTTP ${response.status}).`);
+      }
+      renderFareComparisonResults(data);
+    } catch (error) {
+      showFareFeedback(error.message || "Unable to calculate fare estimates.", "error");
     }
   }
 
@@ -845,5 +1101,39 @@
       event.preventDefault();
       calculateRoute();
     });
+
+    const vehicleRadios = compareForm.querySelectorAll('input[name="vehicle"]');
+    vehicleRadios.forEach((radio) => {
+      radio.addEventListener("change", () => {
+        if (state.routes.length > 0) {
+          const activeRoute = state.routes[state.activeRouteIndex];
+          showFormFeedback(formatRouteFeedback(activeRoute, state.activeRouteIndex), "info");
+          compareFaresForActiveRoute();
+        }
+      });
+    });
+
+    if (demandRangeInput && demandNumberInput) {
+      demandRangeInput.addEventListener("input", () => {
+        syncDemandMultiplierUi(demandRangeInput.value);
+        if (state.routes.length > 0) {
+          compareFaresForActiveRoute();
+        }
+      });
+
+      demandNumberInput.addEventListener("change", () => {
+        const validated = readValidatedDemandMultiplier();
+        if (validated === null) {
+          showFareFeedback("Demand multiplier must be between 1.0 and 2.0.", "error");
+          return;
+        }
+        syncDemandMultiplierUi(validated);
+        if (state.routes.length > 0) {
+          const activeRoute = state.routes[state.activeRouteIndex];
+          showFormFeedback(formatRouteFeedback(activeRoute, state.activeRouteIndex), "info");
+          compareFaresForActiveRoute();
+        }
+      });
+    }
   }
 })();

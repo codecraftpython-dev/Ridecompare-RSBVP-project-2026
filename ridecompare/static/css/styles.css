@@ -1028,6 +1028,144 @@ code {
   color: var(--text-muted);
 }
 
+/* Demand Multiplier & Fare Breakdown (Milestone 4) */
+.demand-field {
+  background-color: var(--bg-muted);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  padding: 12px;
+}
+
+.demand-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.demand-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.demand-controls input[type="range"] {
+  flex: 1;
+  accent-color: var(--accent-green);
+  cursor: pointer;
+}
+
+.demand-number-input {
+  width: 78px;
+  padding: 7px 10px;
+  text-align: right;
+  font-weight: 600;
+}
+
+.fare-disclaimer-box {
+  background-color: var(--warning-soft);
+  border: 1px solid #fde68a;
+  color: #92400e;
+  border-radius: var(--radius-sm);
+  padding: 9px 12px;
+  font-size: 0.8rem;
+  margin-bottom: 14px;
+}
+
+.fare-breakdown-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.fare-breakdown-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+.fare-breakdown-row strong {
+  color: var(--navy-900);
+  font-weight: 600;
+}
+
+.fare-breakdown-row.row-highlight {
+  color: var(--accent-green-hover);
+  font-weight: 600;
+}
+
+.fare-breakdown-row.row-total {
+  border-top: 1px solid var(--border-color);
+  padding-top: 6px;
+  margin-top: 2px;
+  font-weight: 700;
+  color: var(--navy-900);
+}
+
+.combinations-section {
+  margin-top: 22px;
+  border-top: 1px solid var(--border-color);
+  padding-top: 18px;
+}
+
+.combinations-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.table-scroll {
+  overflow-x: auto;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+}
+
+.combinations-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+  text-align: left;
+  background-color: var(--bg-surface);
+}
+
+.combinations-table th,
+.combinations-table td {
+  padding: 9px 11px;
+  border-bottom: 1px solid var(--border-color);
+  white-space: nowrap;
+}
+
+.combinations-table th {
+  background-color: var(--bg-muted);
+  font-weight: 700;
+  color: var(--navy-800);
+  font-size: 0.74rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.combinations-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.combinations-table tbody tr.row-selected-vehicle {
+  background-color: var(--accent-green-soft);
+}
+
+.combinations-table td.col-final {
+  font-weight: 700;
+  color: var(--navy-900);
+}
+
 /* Loading Skeletons */
 .skeleton-lines {
   display: flex;

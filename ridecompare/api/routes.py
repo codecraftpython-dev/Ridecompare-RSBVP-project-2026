@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from flask import Blueprint, current_app, jsonify, request
 
+from ridecompare.services.fare_service import FareValidationError
 from ridecompare.services.geo_validation import CoordinateValidationError, parse_coordinate_point
 from ridecompare.services.location_service import (
     LocationProviderError,
@@ -237,3 +238,114 @@ def calculate_route():
         ),
         200,
     )
+
+
+@api_bp.post("/compare")
+def compare_fares():
+    """Calculate model-based fare estimates across all nine provider-vehicle combinations."""
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return _api_error("Validation Error", "Request body must be a valid JSON object.", 400)
+
+    fare_service = current_app.extensions["fare_service"]
+    raw_route = payload.get("route") if isinstance(payload.get("route"), dict) else None
+
+    selected_vehicle = payload.get("vehicle")
+    if selected_vehicle is None and "vehicle_category" in payload:
+        selected_vehicle = payload.get("vehicle_category")
+    demand_multiplier = payload.get("demand_multiplier")
+
+    has_direct_metrics = "distance_km" in payload or "duration_minutes" in payload
+    has_route_metrics = raw_route is not None and (
+        "distance_km" in raw_route or "duration_minutes" in raw_route
+    )
+
+    route_info: dict | None = None
+    if has_direct_metrics or has_route_metrics:
+        distance_km = payload.get("distance_km") if "distance_km" in payload else raw_route.get("distance_km")
+        duration_minutes = (
+            payload.get("duration_minutes")
+            if "duration_minutes" in payload
+            else raw_route.get("duration_minutes")
+        )
+        route_info = {
+            "distance_km": None,
+            "duration_minutes": None,
+        }
+        if raw_route:
+            for safe_key in ("summary", "provider", "pickup_name", "destination_name", "route_index"):
+                if raw_route.get(safe_key) is not None:
+                    route_info[safe_key] = raw_route[safe_key]
+    elif "pickup" in payload or "destination" in payload:
+        try:
+            p_lat, p_lon = parse_coordinate_point(payload.get("pickup"), label="pickup")
+            d_lat, d_lon = parse_coordinate_point(payload.get("destination"), label="destination")
+        except CoordinateValidationError as exc:
+            return _api_error("Validation Error", str(exc), 400)
+
+        routing_service = current_app.extensions["routing_service"]
+        try:
+            route_data = routing_service.get_route(p_lat, p_lon, d_lat, d_lon)
+        except RouteValidationError as exc:
+            return _api_error("Validation Error", str(exc), 400)
+        except RouteNotFoundError as exc:
+            return _api_error("Route Not Found", str(exc), 404)
+        except RouteTimeoutError as exc:
+            return _api_error("Gateway Timeout", str(exc), 504)
+        except RouteProviderError as exc:
+            return _api_error("Bad Gateway", str(exc), 502)
+
+        distance_km = route_data["distance_km"]
+        duration_minutes = route_data["duration_minutes"]
+        route_info = {
+            "provider": route_data["provider"],
+            "distance_km": route_data["distance_km"],
+            "duration_minutes": route_data["duration_minutes"],
+            "geometry": route_data["route_geometry"],
+            "route_coordinates": route_data["route_coordinates"],
+            "alternatives": route_data["alternative_routes"],
+        }
+        if route_data.get("summary"):
+            route_info["summary"] = route_data["summary"]
+    else:
+        return _api_error(
+            "Validation Error",
+            "Provide either 'distance_km' and 'duration_minutes', or 'pickup' and 'destination' coordinates.",
+            400,
+        )
+
+    try:
+        comparison = fare_service.calculate_all_combinations(
+            distance_km=distance_km,
+            duration_minutes=duration_minutes,
+            demand_multiplier=demand_multiplier,
+            selected_vehicle=selected_vehicle,
+        )
+    except FareValidationError as exc:
+        return _api_error("Validation Error", str(exc), 400)
+
+    if route_info is not None and route_info.get("distance_km") is None:
+        route_info["distance_km"] = comparison["distance_km"]
+        route_info["duration_minutes"] = comparison["duration_minutes"]
+
+    response_payload = {
+        "status": "success",
+        "currency": comparison["currency"],
+        "currency_symbol": comparison["currency_symbol"],
+        "disclaimer": comparison["disclaimer"],
+        "is_estimate": True,
+        "selected_vehicle": comparison["selected_vehicle"],
+        "journey": {
+            "distance_km": comparison["distance_km"],
+            "duration_minutes": comparison["duration_minutes"],
+            "demand_multiplier": comparison["demand_multiplier"],
+        },
+        "combinations_count": comparison["combinations_count"],
+        "results": comparison["results"],
+        "by_vehicle": comparison["by_vehicle"],
+        "by_provider": comparison["by_provider"],
+    }
+    if route_info is not None:
+        response_payload["route"] = route_info
+
+    return jsonify(response_payload), 200

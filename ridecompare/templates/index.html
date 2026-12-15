@@ -133,6 +133,36 @@
         </div>
       </fieldset>
 
+      <div class="form-field demand-field">
+        <div class="demand-header">
+          <label for="demand-multiplier-input" class="field-label">Demand Multiplier</label>
+          <span id="demand-multiplier-badge" class="badge badge-info">1.0x</span>
+        </div>
+        <div class="demand-controls">
+          <input
+            id="demand-multiplier-range"
+            type="range"
+            min="1.0"
+            max="2.0"
+            step="0.1"
+            value="1.0"
+            aria-label="Demand multiplier slider"
+          >
+          <input
+            id="demand-multiplier-input"
+            name="demand_multiplier"
+            type="number"
+            class="text-input demand-number-input"
+            min="1.0"
+            max="2.0"
+            step="0.1"
+            value="1.0"
+            aria-describedby="demand-multiplier-hint"
+          >
+        </div>
+        <small id="demand-multiplier-hint" class="field-hint">Configurable model multiplier between 1.0 and 2.0 (default 1.0).</small>
+      </div>
+
       <div id="form-feedback" class="alert-box" role="status" aria-live="polite" hidden></div>
 
       <div class="form-actions">
@@ -221,24 +251,30 @@
       </div>
     </section>
 
-    <!-- Fare Comparison Skeleton (Milestone 4+) -->
+    <!-- Fare Comparison Results (Milestone 4) -->
     <section class="panel comparison-panel" aria-labelledby="fare-results-heading">
       <div class="panel-header">
         <div>
           <h2 id="fare-results-heading" class="panel-title">Fare Comparison Results</h2>
-          <p class="panel-subtitle">Independent provider pricing models with full cost breakdown (Milestone 4).</p>
+          <p id="fare-results-subtitle" class="panel-subtitle">Independent provider pricing models with full INR cost breakdown.</p>
         </div>
         <span class="badge badge-accent">Estimated Model Output</span>
       </div>
 
+      <div class="fare-disclaimer-box" role="note">
+        All fares are mathematical estimates based on configurable model assumptions. Actual provider fares may differ.
+      </div>
+
+      <div id="fare-feedback" class="alert-box" role="status" aria-live="polite" hidden></div>
+
       <div class="recommendation-strip" aria-label="Recommendation categories">
         <div class="rec-slot">
           <span class="rec-tag rec-cheapest">Cheapest Ride</span>
-          <span class="rec-value">Awaiting fare engine (Milestone 4–6)</span>
+          <span class="rec-value">Awaiting ranking engine (Milestone 6)</span>
         </div>
         <div class="rec-slot">
           <span class="rec-tag rec-fastest">Fastest Ride</span>
-          <span class="rec-value">Awaiting fare engine (Milestone 4–6)</span>
+          <span class="rec-value">Awaiting ranking engine (Milestone 6)</span>
         </div>
         <div class="rec-slot">
           <span class="rec-tag rec-best">Best Overall</span>
@@ -246,28 +282,55 @@
         </div>
       </div>
 
-      <div class="provider-cards-grid">
+      <div id="provider-cards-grid" class="provider-cards-grid">
         {% for provider in providers %}
-        <article class="provider-card provider-card-empty">
+        <article class="provider-card provider-card-empty" data-provider-card="{{ provider.id }}">
           <div class="provider-card-top">
             <div>
               <h3 class="provider-name">{{ provider.name }}</h3>
               <p class="provider-model-label">{{ provider.model_label }}</p>
             </div>
-            <span class="badge badge-neutral">Simulated</span>
+            <span class="badge badge-neutral" data-vehicle-badge>Estimate</span>
           </div>
 
-          <div class="fare-placeholder">
-            <span class="fare-amount">--</span>
-            <span class="fare-caption">Estimated fare will appear after Milestone 4</span>
+          <div class="fare-placeholder" data-fare-display>
+            <span class="fare-amount" data-fare-amount>--</span>
+            <span class="fare-caption" data-fare-caption>Select locations and compare rides to calculate estimated fare</span>
           </div>
 
-          <div class="skeleton-lines" aria-hidden="true">
+          <div class="fare-breakdown-container" data-fare-breakdown hidden></div>
+
+          <div class="skeleton-lines" data-fare-skeleton aria-hidden="true">
             <div class="skeleton-line w-75"></div>
             <div class="skeleton-line w-50"></div>
           </div>
         </article>
         {% endfor %}
+      </div>
+
+      <div id="all-combinations-section" class="combinations-section" hidden>
+        <div class="combinations-header">
+          <h3 class="subpanel-title">All 9 Provider &times; Vehicle Combinations</h3>
+          <span id="combinations-meta" class="muted-text">All fares in INR</span>
+        </div>
+        <div class="table-scroll">
+          <table class="combinations-table" aria-label="All nine provider and vehicle fare estimates">
+            <thead>
+              <tr>
+                <th>Provider Model</th>
+                <th>Vehicle</th>
+                <th>Base</th>
+                <th>Distance</th>
+                <th>Time</th>
+                <th>Min Adj.</th>
+                <th>Demand Adj.</th>
+                <th>Fixed</th>
+                <th>Final Est. Fare</th>
+              </tr>
+            </thead>
+            <tbody id="all-combinations-tbody"></tbody>
+          </table>
+        </div>
       </div>
     </section>
   </div>

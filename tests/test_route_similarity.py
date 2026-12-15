@@ -534,6 +534,18 @@ const sandbox = {{
     if (url === '/api/routes') {{
       return {{ ok: true, status: 200, json: async () => apiPayload }};
     }}
+    if (url === '/api/compare') {{
+      return {{
+        ok: true, status: 200,
+        json: async () => ({{
+          status: 'success',
+          currency: 'INR',
+          journey: {{ distance_km: 231.7, duration_minutes: 271.0, demand_multiplier: 1.0 }},
+          results: [],
+          by_vehicle: {{}},
+        }}),
+      }};
+    }}
     throw new Error('Unexpected fetch: ' + url);
   }},
 }};

@@ -15,8 +15,8 @@ class Config:
 
     APP_NAME = "RideCompare"
     APP_SUBTITLE = "Smart Ride Fare Comparator"
-    APP_VERSION = "0.3.0-m3"
-    CURRENT_MILESTONE = 3
+    APP_VERSION = "0.4.0-m4"
+    CURRENT_MILESTONE = 4
 
     SECRET_KEY = os.getenv("SECRET_KEY", "dev-only-insecure-key-change-me")
     HOST = os.getenv("HOST", "127.0.0.1")
@@ -71,7 +71,7 @@ class Config:
         "location_and_routing": True,
         "interactive_map": True,
         "google_maps_platform": bool(GOOGLE_MAPS_SERVER_KEY and GOOGLE_MAPS_BROWSER_KEY),
-        "fare_engine": False,
+        "fare_engine": True,
         "provider_comparison": False,
         "recommendation_engine": False,
         "dynamic_simulator": False,

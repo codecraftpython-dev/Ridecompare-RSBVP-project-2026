@@ -8,7 +8,7 @@ RideCompare is a full-stack mobility modelling application built with Python 3.1
 
 ---
 
-## Current Progress: Milestone 3 Implemented (Google Maps Platform Integration)
+## Current Progress: Milestone 4 Implemented (Mathematical Fare Calculation Engine)
 
 ### Implemented in Milestone 1
 - Modular project layout separating Flask factory, web routes, REST API routes, and packages for services, fare/recommendation/simulation engines, and SQLite persistence.
@@ -22,13 +22,48 @@ RideCompare is a full-stack mobility modelling application built with Python 3.1
 - **Server-side Location Search (`ridecompare/services/location_service.py`):**
   - Integrates **Places API (New)** (`places:searchText`, `places:autocomplete`, and `places/{place_id}` Place Details) with `GOOGLE_MAPS_SERVER_KEY` kept strictly on the backend, WGS84 coordinate validation (`ridecompare/services/geo_validation.py`), and bounded TTL caching (`ridecompare/services/cache.py`). Also retains configurable Nominatim fallback.
   - `GET /api/locations/search?q=...`, `GET /api/locations/autocomplete?q=...`, and `GET /api/locations/details?place_id=...`.
-- **Server-side Road Routing (`ridecompare/services/routing_service.py`):**
-  - Integrates **Google Routes API** (`directions/v2:computeRoutes` with `computeAlternativeRoutes: true` and `GEO_JSON_LINESTRING`) converting metres to kilometres and duration seconds to minutes, validating GeoJSON `LineString` geometry, and returning primary and alternative routes without straight-line fallbacks. Also retains configurable OSRM fallback.
-  - `POST /api/routes` validating JSON coordinates and returning route distance, duration, summary, geometry, and clickable alternatives.
+- **Server-side Road Routing & Similarity Filtering (`ridecompare/services/routing_service.py`, `ridecompare/services/route_similarity.py`):**
+  - Integrates **Google Routes API** (`directions/v2:computeRoutes` with `computeAlternativeRoutes: true` and `GEO_JSON_LINESTRING`) converting metres to kilometres and duration seconds to minutes, validating GeoJSON `LineString` geometry, and filtering near-duplicate alternatives via bidirectional arc-length geometric overlap (`40 m` tolerance, `90%` threshold) without straight-line fallbacks.
+  - `POST /api/routes` validating JSON coordinates and returning route distance, duration, summary, geometry, and distinct clickable alternatives.
 - **Trip Planner & Google Maps JavaScript API (`index.html`, `app.js`, `styles.css`):**
   - Debounced autocomplete dropdowns with keyboard navigation, place coordinate resolution, swap-and-recalculate support, loading/error states, **Google Maps JavaScript API** dynamic library rendering (`google.maps.importLibrary`) with Leaflet fallback, auto-fitted bounds, and interactive alternative route selection via both route chips and clickable map polylines.
-- **Automated Tests (`tests/test_milestone1.py`, `tests/test_milestone2.py`, `tests/test_milestone3_google_maps.py`):**
-  - Mocked HTTP unit/integration tests covering safe config exposure, Places API (New) text search/autocomplete/details, Google Routes API alternatives, coordinate bounds, timeouts, and upstream error handling.
+
+### Implemented in Milestone 4 (Mathematical Fare Calculation Engine)
+> **Disclaimer:** All fares calculated by RideCompare are mathematical estimates based on configurable model assumptions. Actual provider fares may differ. RideCompare does not scrape provider applications or represent these values as live commercial quotations.
+
+- **Centralized Pricing Assumptions (`ridecompare/pricing_config.py`):**
+  Stores illustrative `Decimal` coefficients in INR for all **9 provider-category combinations** (`Uber-inspired`, `Ola-inspired`, `Rapido-inspired` × `Bike`, `Auto`, `Cab`):
+
+  | Provider Model | Vehicle | Base (INR) | Per km (INR) | Per min (INR) | Minimum (INR) | Additional Fixed (INR) |
+  |---|---|---:|---:|---:|---:|---:|
+  | Uber-inspired | Bike | 15.00 | 5.00 | 1.00 | 25.00 | 0.00 |
+  | Uber-inspired | Auto | 25.00 | 9.00 | 1.50 | 35.00 | 0.00 |
+  | Uber-inspired | Cab | 50.00 | 12.00 | 2.00 | 75.00 | 0.00 |
+  | Ola-inspired | Bike | 12.00 | 5.50 | 0.90 | 25.00 | 0.00 |
+  | Ola-inspired | Auto | 20.00 | 9.50 | 1.40 | 35.00 | 0.00 |
+  | Ola-inspired | Cab | 45.00 | 12.50 | 1.80 | 75.00 | 0.00 |
+  | Rapido-inspired | Bike | 10.00 | 5.00 | 0.80 | 20.00 | 0.00 |
+  | Rapido-inspired | Auto | 18.00 | 9.00 | 1.30 | 30.00 | 0.00 |
+  | Rapido-inspired | Cab | 40.00 | 11.50 | 1.80 | 70.00 | 0.00 |
+
+- **Mathematical Formula (`ridecompare/services/fare_service.py`):**
+  Using `Decimal` currency rounding (`ROUND_HALF_UP` to 2 decimal places):
+  1. `Distance Charge = Distance (km) × Rate per km`
+  2. `Time Charge = Estimated Duration (minutes) × Rate per minute`
+  3. `Raw Fare = Base Fare + Distance Charge + Time Charge`
+  4. `Fare Before Demand = max(Raw Fare, Minimum Fare)`
+  5. `Fare After Demand = Fare Before Demand × Demand Multiplier` *(default `1.0`, validated in `[1.0, 2.0]`)*
+  6. `Final Fare = Fare After Demand + Additional Fixed Charges`
+- **Example Calculation (Uber-inspired Bike, `10.0 km`, `25.0 min`, `1.5x` demand):**
+  - `Distance Charge` = `10.0 × 5.00` = `₹50.00`
+  - `Time Charge` = `25.0 × 1.00` = `₹25.00`
+  - `Raw Fare` = `15.00 + 50.00 + 25.00` = `₹90.00`
+  - `Fare Before Demand` = `max(90.00, 25.00)` = `₹90.00` (`Minimum Fare Adjustment = ₹0.00`)
+  - `Fare After Demand` = `90.00 × 1.5` = `₹135.00` (`Demand Adjustment = +₹45.00`)
+  - `Final Fare` = `135.00 + 0.00` = **`₹135.00`**
+- **REST API & Dashboard Integration (`POST /api/compare`, `index.html`, `app.js`):**
+  - `POST /api/compare` accepts validated `distance_km` + `duration_minutes` (or `pickup` + `destination`), optional `vehicle`, and optional `demand_multiplier` (`1.0`–`2.0`), returning full component breakdowns for all 9 combinations.
+  - The Compare Rides dashboard renders backend-calculated provider cards for the selected vehicle alongside a full 9-combination breakdown table, updating live on route selection, vehicle switching, or demand multiplier changes.
 
 ### Public API Usage Limitations
 - Public Nominatim and OSRM demo servers enforce strict rate limits and are suitable for academic/exhibition demonstration, not high-volume production traffic. Set `GEOCODING_BASE_URL` and `ROUTING_BASE_URL` in `.env` to point to self-hosted or commercial instances when scaling.
