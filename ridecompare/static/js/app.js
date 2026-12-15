@@ -1,0 +1,849 @@
+/**
+ * RideCompare Frontend Controller (Milestone 3: Google Maps Platform Integration)
+ * Handles responsive navigation, API health checks, debounced server-side location
+ * autocomplete/details (Places API New / Nominatim), route calculation via
+ * POST /api/routes (Routes API / OSRM), Google Maps JS API & Leaflet map rendering,
+ * and interactive alternative route selection.
+ */
+
+(function () {
+  "use strict";
+
+  const sidebar = document.getElementById("app-sidebar");
+  const backdrop = document.getElementById("sidebar-backdrop");
+  const openBtn = document.getElementById("sidebar-open-btn");
+  const closeBtn = document.getElementById("sidebar-close-btn");
+
+  const healthBtn = document.getElementById("health-check-btn");
+  const healthDot = document.getElementById("health-dot");
+  const healthLabel = document.getElementById("health-label");
+
+  const compareForm = document.getElementById("compare-form");
+  const pickupInput = document.getElementById("pickup-input");
+  const destinationInput = document.getElementById("destination-input");
+  const swapBtn = document.getElementById("swap-locations-btn");
+  const compareSubmitBtn = document.getElementById("compare-submit-btn");
+  const compareSubmitLabel = document.getElementById("compare-submit-label");
+  const formFeedback = document.getElementById("form-feedback");
+
+  const distanceValueEl = document.getElementById("route-distance-value");
+  const durationValueEl = document.getElementById("route-duration-value");
+  const alternativesBar = document.getElementById("route-alternatives-bar");
+  const alternativesList = document.getElementById("route-alternatives-list");
+
+  const mapEmptyOverlay = document.getElementById("map-empty-overlay");
+  const mapLoadingOverlay = document.getElementById("map-loading-overlay");
+  const mapErrorOverlay = document.getElementById("map-error-overlay");
+  const mapErrorText = document.getElementById("map-error-text");
+
+  const mapConfig = window.RIDECOMPARE_MAP_CONFIG || { provider: "leaflet" };
+
+  const state = {
+    pickup: null,
+    destination: null,
+    routes: [],
+    activeRouteIndex: 0,
+    mapProvider: mapConfig.provider || "leaflet",
+    map: null,
+    routeLayerGroup: null,
+    gmaps: null,
+    googlePolylines: [],
+    googleMarkers: [],
+    googleInfoWindow: null,
+    googleAuthFailed: false,
+  };
+
+  window.gm_authFailure = function () {
+    state.googleAuthFailed = true;
+    showMapError(
+      "Google Maps JavaScript API authentication failed. Verify browser key configuration."
+    );
+  };
+
+  /* -------------------------------------------------------
+     Sidebar Navigation
+  ------------------------------------------------------- */
+  function setSidebarOpen(isOpen) {
+    if (!sidebar || !backdrop) return;
+    sidebar.classList.toggle("open", isOpen);
+    backdrop.classList.toggle("visible", isOpen);
+    if (openBtn) {
+      openBtn.setAttribute("aria-expanded", String(isOpen));
+    }
+  }
+
+  if (openBtn) openBtn.addEventListener("click", () => setSidebarOpen(true));
+  if (closeBtn) closeBtn.addEventListener("click", () => setSidebarOpen(false));
+  if (backdrop) backdrop.addEventListener("click", () => setSidebarOpen(false));
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      setSidebarOpen(false);
+    }
+  });
+
+  /* -------------------------------------------------------
+     API Health Status
+  ------------------------------------------------------- */
+  async function checkApiHealth() {
+    if (!healthDot || !healthLabel) return;
+    healthDot.className = "status-dot status-checking";
+    healthLabel.textContent = "Checking API...";
+
+    try {
+      const response = await fetch("/api/health", {
+        headers: { Accept: "application/json" },
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const data = await response.json();
+      if (data.status === "ok") {
+        healthDot.className = "status-dot status-online";
+        healthLabel.textContent = `API Online (M${data.current_milestone})`;
+      } else {
+        throw new Error("Unexpected health payload");
+      }
+    } catch (error) {
+      healthDot.className = "status-dot status-offline";
+      healthLabel.textContent = "API Unreachable";
+    }
+  }
+
+  if (healthBtn) healthBtn.addEventListener("click", checkApiHealth);
+  checkApiHealth();
+
+  /* -------------------------------------------------------
+     Helpers for UI Feedback
+  ------------------------------------------------------- */
+  function showFormFeedback(message, type) {
+    if (!formFeedback) return;
+    formFeedback.textContent = message;
+    formFeedback.className = `alert-box ${type === "error" ? "alert-error" : "alert-info"}`;
+    formFeedback.hidden = false;
+  }
+
+  function hideFormFeedback() {
+    if (formFeedback) formFeedback.hidden = true;
+  }
+
+  function setStatusHint(el, text, variant) {
+    if (!el) return;
+    el.textContent = text;
+    el.className = "field-hint";
+    if (variant === "selected") el.classList.add("hint-selected");
+    if (variant === "error") el.classList.add("hint-error");
+  }
+
+  function getSelectedVehicleLabel() {
+    const selectedVehicle = compareForm
+      ? compareForm.querySelector('input[name="vehicle"]:checked')
+      : null;
+    return selectedVehicle ? selectedVehicle.value.toUpperCase() : "BIKE";
+  }
+
+  /* -------------------------------------------------------
+     Server-Side Location Autocomplete & Place Details
+  ------------------------------------------------------- */
+  function createLocationAutocomplete(options) {
+    const { input, listEl, spinnerEl, statusEl, key } = options;
+    if (!input || !listEl) return;
+
+    let debounceTimer = null;
+    let activeController = null;
+    let selectionToken = 0;
+    let currentItems = [];
+    let activeIndex = -1;
+
+    function closeList() {
+      listEl.hidden = true;
+      listEl.innerHTML = "";
+      currentItems = [];
+      activeIndex = -1;
+      input.setAttribute("aria-expanded", "false");
+    }
+
+    async function selectItem(item) {
+      const currentSelectionToken = ++selectionToken;
+      closeList();
+      hideFormFeedback();
+
+      if (typeof item.latitude === "number" && typeof item.longitude === "number") {
+        state[key] = {
+          place_id: item.place_id || null,
+          display_name: item.display_name,
+          latitude: item.latitude,
+          longitude: item.longitude,
+          place_type: item.place_type || null,
+        };
+        input.value = item.display_name;
+        setStatusHint(
+          statusEl,
+          `Selected (${item.latitude.toFixed(4)}, ${item.longitude.toFixed(4)})`,
+          "selected"
+        );
+        return;
+      }
+
+      if (!item.place_id) {
+        state[key] = null;
+        setStatusHint(statusEl, "Selected location is missing coordinates.", "error");
+        return;
+      }
+
+      input.value = item.display_name;
+      setStatusHint(statusEl, "Resolving place coordinates...", "default");
+      if (spinnerEl) spinnerEl.hidden = false;
+
+      try {
+        const url = `/api/locations/details?place_id=${encodeURIComponent(item.place_id)}`;
+        const response = await fetch(url, {
+          headers: { Accept: "application/json" },
+        });
+        const data = await response.json();
+        if (currentSelectionToken !== selectionToken) return;
+
+        if (!response.ok || data.status !== "success" || !data.place) {
+          throw new Error(data.message || `Place lookup failed (HTTP ${response.status}).`);
+        }
+
+        const place = data.place;
+        state[key] = {
+          place_id: place.place_id || item.place_id,
+          display_name: place.display_name || item.display_name,
+          latitude: place.latitude,
+          longitude: place.longitude,
+          place_type: place.place_type || item.place_type || null,
+        };
+        input.value = state[key].display_name;
+        setStatusHint(
+          statusEl,
+          `Selected (${state[key].latitude.toFixed(4)}, ${state[key].longitude.toFixed(4)})`,
+          "selected"
+        );
+      } catch (error) {
+        if (currentSelectionToken !== selectionToken) return;
+        state[key] = null;
+        setStatusHint(statusEl, error.message || "Unable to resolve location coordinates.", "error");
+      } finally {
+        if (currentSelectionToken === selectionToken && spinnerEl) {
+          spinnerEl.hidden = true;
+        }
+      }
+    }
+
+    function updateHighlight() {
+      const children = listEl.querySelectorAll(".suggestion-item");
+      children.forEach((child, idx) => {
+        const isActive = idx === activeIndex;
+        child.classList.toggle("active", isActive);
+        child.setAttribute("aria-selected", String(isActive));
+        if (isActive) {
+          child.scrollIntoView({ block: "nearest" });
+        }
+      });
+    }
+
+    function formatSuggestionMeta(item) {
+      const parts = [];
+      if (item.place_type) parts.push(item.place_type);
+      if (item.secondary_text) {
+        parts.push(item.secondary_text);
+      } else if (typeof item.latitude === "number" && typeof item.longitude === "number") {
+        parts.push(`${item.latitude.toFixed(4)}, ${item.longitude.toFixed(4)}`);
+      }
+      return parts.join(" · ");
+    }
+
+    function renderSuggestions(items) {
+      listEl.innerHTML = "";
+      currentItems = items;
+      activeIndex = -1;
+
+      if (!items.length) {
+        setStatusHint(statusEl, "No matching locations found. Try a more specific place name.", "error");
+        closeList();
+        return;
+      }
+
+      setStatusHint(statusEl, "Select a location from the list.", "default");
+
+      items.forEach((item, index) => {
+        const li = document.createElement("li");
+        li.className = "suggestion-item";
+        li.setAttribute("role", "option");
+        li.setAttribute("aria-selected", "false");
+
+        const title = document.createElement("span");
+        title.className = "suggestion-title";
+        title.textContent = item.main_text || item.display_name;
+
+        const meta = document.createElement("span");
+        meta.className = "suggestion-meta";
+        meta.textContent = formatSuggestionMeta(item);
+
+        li.appendChild(title);
+        if (meta.textContent) {
+          li.appendChild(meta);
+        }
+
+        li.addEventListener("mousedown", (event) => {
+          event.preventDefault();
+          selectItem(item);
+        });
+        li.addEventListener("mouseenter", () => {
+          activeIndex = index;
+          updateHighlight();
+        });
+
+        listEl.appendChild(li);
+      });
+
+      listEl.hidden = false;
+      input.setAttribute("aria-expanded", "true");
+    }
+
+    async function fetchSuggestions(query) {
+      if (activeController) {
+        activeController.abort();
+      }
+      activeController = new AbortController();
+      if (spinnerEl) spinnerEl.hidden = false;
+
+      try {
+        const url = `/api/locations/autocomplete?q=${encodeURIComponent(query)}`;
+        const response = await fetch(url, {
+          headers: { Accept: "application/json" },
+          signal: activeController.signal,
+        });
+        const data = await response.json();
+        if (!response.ok || data.status !== "success") {
+          throw new Error(data.message || `Location search failed (HTTP ${response.status}).`);
+        }
+        renderSuggestions(Array.isArray(data.results) ? data.results : []);
+      } catch (error) {
+        if (error.name === "AbortError") return;
+        closeList();
+        setStatusHint(statusEl, error.message || "Unable to search locations right now.", "error");
+      } finally {
+        if (spinnerEl) spinnerEl.hidden = true;
+      }
+    }
+
+    input.addEventListener("input", () => {
+      selectionToken += 1;
+      state[key] = null;
+      const query = input.value.trim();
+      clearTimeout(debounceTimer);
+
+      if (query.length < 2) {
+        if (activeController) activeController.abort();
+        if (spinnerEl) spinnerEl.hidden = true;
+        closeList();
+        setStatusHint(statusEl, "Type at least 2 characters and select a location.", "default");
+        return;
+      }
+
+      setStatusHint(statusEl, "Searching locations...", "default");
+      debounceTimer = setTimeout(() => {
+        fetchSuggestions(query);
+      }, 360);
+    });
+
+    input.addEventListener("keydown", (event) => {
+      if (listEl.hidden || !currentItems.length) return;
+
+      if (event.key === "ArrowDown") {
+        event.preventDefault();
+        activeIndex = (activeIndex + 1) % currentItems.length;
+        updateHighlight();
+      } else if (event.key === "ArrowUp") {
+        event.preventDefault();
+        activeIndex = (activeIndex - 1 + currentItems.length) % currentItems.length;
+        updateHighlight();
+      } else if (event.key === "Enter" && activeIndex >= 0) {
+        event.preventDefault();
+        selectItem(currentItems[activeIndex]);
+      } else if (event.key === "Escape") {
+        closeList();
+      }
+    });
+
+    document.addEventListener("click", (event) => {
+      if (!input.contains(event.target) && !listEl.contains(event.target)) {
+        closeList();
+      }
+    });
+  }
+
+  /* -------------------------------------------------------
+     Map Initialization & Rendering (Google Maps JS + Leaflet)
+  ------------------------------------------------------- */
+  function getMapContainer() {
+    return document.getElementById("route-map") || document.getElementById("leaflet-map");
+  }
+
+  async function ensureGoogleMapInitialized() {
+    if (state.googleAuthFailed) return false;
+    if (state.map && state.gmaps) return true;
+
+    const mapContainer = getMapContainer();
+    if (!mapContainer) return false;
+
+    if (!window.google || !window.google.maps || typeof window.google.maps.importLibrary !== "function") {
+      showMapError("Google Maps JavaScript API could not be loaded (check API key and connectivity).");
+      return false;
+    }
+
+    try {
+      const [{ Map, Polyline, InfoWindow }, { LatLngBounds, SymbolPath }, { Marker }] =
+        await Promise.all([
+          window.google.maps.importLibrary("maps"),
+          window.google.maps.importLibrary("core"),
+          window.google.maps.importLibrary("marker"),
+        ]);
+
+      state.gmaps = { Map, Polyline, InfoWindow, LatLngBounds, SymbolPath, Marker };
+      state.map = new Map(mapContainer, {
+        center: { lat: 28.6139, lng: 77.209 },
+        zoom: 12,
+        mapTypeControl: false,
+        streetViewControl: false,
+        fullscreenControl: true,
+      });
+      state.googleInfoWindow = new InfoWindow();
+      return true;
+    } catch (error) {
+      showMapError("Failed to initialize Google Maps.");
+      return false;
+    }
+  }
+
+  function ensureLeafletMapInitialized() {
+    if (state.map) return true;
+    const mapContainer = getMapContainer();
+    if (!mapContainer) return false;
+
+    if (typeof window.L === "undefined") {
+      showMapError("Leaflet mapping library could not be loaded (check internet connectivity).");
+      return false;
+    }
+
+    try {
+      state.map = window.L.map(mapContainer, {
+        zoomControl: true,
+      }).setView([28.6139, 77.209], 12);
+
+      window.L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19,
+        attribution: "&copy; OpenStreetMap contributors",
+      }).addTo(state.map);
+
+      state.routeLayerGroup = window.L.layerGroup().addTo(state.map);
+      return true;
+    } catch (error) {
+      showMapError("Failed to initialize interactive map.");
+      return false;
+    }
+  }
+
+  function setMapOverlayState(mode, errorMessage) {
+    if (mapEmptyOverlay) mapEmptyOverlay.hidden = mode !== "empty";
+    if (mapLoadingOverlay) mapLoadingOverlay.hidden = mode !== "loading";
+    if (mapErrorOverlay) mapErrorOverlay.hidden = mode !== "error";
+    if (mode === "error" && mapErrorText && errorMessage) {
+      mapErrorText.textContent = errorMessage;
+    }
+  }
+
+  function showMapError(message) {
+    setMapOverlayState("error", message);
+  }
+
+  function updateRouteMetrics(route) {
+    if (distanceValueEl) {
+      distanceValueEl.textContent = route ? `${Number(route.distance_km).toFixed(2)} km` : "-- km";
+    }
+    if (durationValueEl) {
+      durationValueEl.textContent = route ? `${Number(route.duration_minutes).toFixed(1)} min` : "-- min";
+    }
+  }
+
+  function formatRouteFeedback(route, idx) {
+    const label = idx === 0 ? "Primary route" : `Alternative route ${idx}`;
+    const summaryPart = route.summary ? ` via ${route.summary}` : "";
+    return `${label}${summaryPart} ready (${Number(route.distance_km).toFixed(2)} km, ${Number(route.duration_minutes).toFixed(1)} min) for ${getSelectedVehicleLabel()}. Provider fare calculations activate in Milestone 4.`;
+  }
+
+  async function selectAlternativeRoute(idx) {
+    if (idx < 0 || idx >= state.routes.length) return;
+    state.activeRouteIndex = idx;
+    await renderRouteOnMap();
+    renderAlternativesBar();
+    showFormFeedback(formatRouteFeedback(state.routes[idx], idx), "info");
+  }
+
+  function renderAlternativesBar() {
+    if (!alternativesBar || !alternativesList) return;
+    alternativesList.innerHTML = "";
+
+    if (state.routes.length <= 1) {
+      alternativesBar.hidden = true;
+      return;
+    }
+
+    state.routes.forEach((route, idx) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `alt-route-chip ${idx === state.activeRouteIndex ? "active" : ""}`;
+      btn.setAttribute("aria-pressed", String(idx === state.activeRouteIndex));
+      const baseLabel = idx === 0 ? "Primary Route" : `Alternative ${idx}`;
+      const viaLabel = route.summary ? ` (${route.summary})` : "";
+      btn.textContent = `${baseLabel}${viaLabel} · ${Number(route.distance_km).toFixed(1)} km (${Number(route.duration_minutes).toFixed(0)} min)`;
+      btn.addEventListener("click", () => {
+        selectAlternativeRoute(idx);
+      });
+      alternativesList.appendChild(btn);
+    });
+
+    alternativesBar.hidden = false;
+  }
+
+  function buildMarkerPopup(title, displayName) {
+    const wrapper = document.createElement("div");
+    const strong = document.createElement("strong");
+    strong.textContent = title;
+    const br = document.createElement("br");
+    const text = document.createTextNode(displayName);
+    wrapper.appendChild(strong);
+    wrapper.appendChild(br);
+    wrapper.appendChild(text);
+    return wrapper;
+  }
+
+  function clearGoogleMapLayers() {
+    state.googlePolylines.forEach((line) => line.setMap(null));
+    state.googleMarkers.forEach((marker) => marker.setMap(null));
+    state.googlePolylines = [];
+    state.googleMarkers = [];
+    if (state.googleInfoWindow) {
+      state.googleInfoWindow.close();
+    }
+  }
+
+  async function renderGoogleRouteOnMap(activeRoute) {
+    const ready = await ensureGoogleMapInitialized();
+    if (!ready || !state.gmaps) return;
+
+    const { Polyline, LatLngBounds, SymbolPath, Marker } = state.gmaps;
+    setMapOverlayState("none");
+    clearGoogleMapLayers();
+
+    // Draw inactive alternatives first so the selected route sits on top
+    state.routes.forEach((route, idx) => {
+      if (idx === state.activeRouteIndex) return;
+      if (!Array.isArray(route.route_coordinates) || route.route_coordinates.length < 2) return;
+
+      const altPath = route.route_coordinates.map(([lat, lng]) => ({ lat, lng }));
+      const altPolyline = new Polyline({
+        path: altPath,
+        strokeColor: "#64748b",
+        strokeOpacity: 0,
+        strokeWeight: 4,
+        clickable: true,
+        zIndex: 2,
+        icons: [
+          {
+            icon: {
+              path: "M 0,-1 0,1",
+              strokeOpacity: 0.78,
+              scale: 3,
+              strokeColor: "#64748b",
+            },
+            offset: "0",
+            repeat: "14px",
+          },
+        ],
+        map: state.map,
+      });
+
+      altPolyline.addListener("click", () => {
+        selectAlternativeRoute(idx);
+      });
+      state.googlePolylines.push(altPolyline);
+    });
+
+    const activePath = activeRoute.route_coordinates.map(([lat, lng]) => ({ lat, lng }));
+    const activePolyline = new Polyline({
+      path: activePath,
+      strokeColor: "#059669",
+      strokeOpacity: 0.92,
+      strokeWeight: 5,
+      zIndex: 10,
+      map: state.map,
+    });
+    state.googlePolylines.push(activePolyline);
+
+    const pickupPos = { lat: state.pickup.latitude, lng: state.pickup.longitude };
+    const destPos = { lat: state.destination.latitude, lng: state.destination.longitude };
+
+    const pickupMarker = new Marker({
+      position: pickupPos,
+      map: state.map,
+      title: `Pickup: ${state.pickup.display_name}`,
+      icon: {
+        path: SymbolPath.CIRCLE,
+        scale: 8,
+        fillColor: "#059669",
+        fillOpacity: 1,
+        strokeColor: "#ffffff",
+        strokeWeight: 2.5,
+      },
+      zIndex: 20,
+    });
+    pickupMarker.addListener("click", () => {
+      state.googleInfoWindow.setContent(buildMarkerPopup("Pickup", state.pickup.display_name));
+      state.googleInfoWindow.open({ anchor: pickupMarker, map: state.map });
+    });
+
+    const destMarker = new Marker({
+      position: destPos,
+      map: state.map,
+      title: `Destination: ${state.destination.display_name}`,
+      icon: {
+        path: SymbolPath.CIRCLE,
+        scale: 8,
+        fillColor: "#0f172a",
+        fillOpacity: 1,
+        strokeColor: "#ffffff",
+        strokeWeight: 2.5,
+      },
+      zIndex: 20,
+    });
+    destMarker.addListener("click", () => {
+      state.googleInfoWindow.setContent(
+        buildMarkerPopup("Destination", state.destination.display_name)
+      );
+      state.googleInfoWindow.open({ anchor: destMarker, map: state.map });
+    });
+
+    state.googleMarkers.push(pickupMarker, destMarker);
+
+    const bounds = new LatLngBounds();
+    activePath.forEach((pt) => bounds.extend(pt));
+    bounds.extend(pickupPos);
+    bounds.extend(destPos);
+
+    if (window.google?.maps?.event) {
+      window.google.maps.event.trigger(state.map, "resize");
+    }
+    state.map.fitBounds(bounds, 44);
+  }
+
+  function renderLeafletRouteOnMap(activeRoute) {
+    if (!ensureLeafletMapInitialized()) {
+      return;
+    }
+
+    setMapOverlayState("none");
+    state.routeLayerGroup.clearLayers();
+
+    state.routes.forEach((route, idx) => {
+      if (idx === state.activeRouteIndex) return;
+      if (Array.isArray(route.route_coordinates) && route.route_coordinates.length >= 2) {
+        const altLayer = window.L.polyline(route.route_coordinates, {
+          color: "#94a3b8",
+          weight: 4,
+          opacity: 0.7,
+          dashArray: "6 6",
+        }).addTo(state.routeLayerGroup);
+        altLayer.on("click", () => {
+          selectAlternativeRoute(idx);
+        });
+      }
+    });
+
+    const primaryLayer = window.L.polyline(activeRoute.route_coordinates, {
+      color: "#059669",
+      weight: 5,
+      opacity: 0.92,
+    }).addTo(state.routeLayerGroup);
+
+    const pickupIcon = window.L.divIcon({
+      className: "",
+      html: '<div class="custom-map-pin pin-pickup"></div>',
+      iconSize: [16, 16],
+      iconAnchor: [8, 8],
+    });
+    const destIcon = window.L.divIcon({
+      className: "",
+      html: '<div class="custom-map-pin pin-destination"></div>',
+      iconSize: [16, 16],
+      iconAnchor: [8, 8],
+    });
+
+    window.L.marker([state.pickup.latitude, state.pickup.longitude], { icon: pickupIcon })
+      .bindPopup(buildMarkerPopup("Pickup", state.pickup.display_name))
+      .addTo(state.routeLayerGroup);
+
+    window.L.marker([state.destination.latitude, state.destination.longitude], { icon: destIcon })
+      .bindPopup(buildMarkerPopup("Destination", state.destination.display_name))
+      .addTo(state.routeLayerGroup);
+
+    state.map.invalidateSize();
+    state.map.fitBounds(primaryLayer.getBounds(), { padding: [40, 40] });
+  }
+
+  async function renderRouteOnMap() {
+    const activeRoute = state.routes[state.activeRouteIndex];
+    if (!activeRoute || !state.pickup || !state.destination) return;
+
+    updateRouteMetrics(activeRoute);
+
+    if (state.mapProvider === "google") {
+      await renderGoogleRouteOnMap(activeRoute);
+    } else {
+      renderLeafletRouteOnMap(activeRoute);
+    }
+  }
+
+  /* -------------------------------------------------------
+     Route Calculation Flow (POST /api/routes)
+  ------------------------------------------------------- */
+  async function calculateRoute() {
+    if (!state.pickup || !state.destination) {
+      showFormFeedback(
+        "Please search and select both a pickup location and a destination from the suggestion dropdown.",
+        "error"
+      );
+      return;
+    }
+
+    if (
+      Math.abs(state.pickup.latitude - state.destination.latitude) < 1e-6 &&
+      Math.abs(state.pickup.longitude - state.destination.longitude) < 1e-6
+    ) {
+      showFormFeedback("Pickup and destination locations must be different.", "error");
+      return;
+    }
+
+    hideFormFeedback();
+    setMapOverlayState("loading");
+    if (compareSubmitBtn) compareSubmitBtn.disabled = true;
+    if (compareSubmitLabel) compareSubmitLabel.textContent = "Calculating Route...";
+
+    try {
+      const response = await fetch("/api/routes", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({
+          pickup: {
+            latitude: state.pickup.latitude,
+            longitude: state.pickup.longitude,
+          },
+          destination: {
+            latitude: state.destination.latitude,
+            longitude: state.destination.longitude,
+          },
+        }),
+      });
+
+      const data = await response.json();
+      if (!response.ok || data.status !== "success" || !data.route) {
+        throw new Error(data.message || `Route request failed (HTTP ${response.status}).`);
+      }
+
+      const primary = {
+        distance_km: data.route.distance_km,
+        duration_minutes: data.route.duration_minutes,
+        geometry: data.route.geometry,
+        route_coordinates: data.route.route_coordinates,
+        summary: data.route.summary || null,
+        route_labels: data.route.route_labels || [],
+      };
+      const alternatives = Array.isArray(data.route.alternatives) ? data.route.alternatives : [];
+      state.routes = [primary, ...alternatives];
+      state.activeRouteIndex = 0;
+
+      await renderRouteOnMap();
+      renderAlternativesBar();
+
+      showFormFeedback(formatRouteFeedback(primary, 0), "info");
+    } catch (error) {
+      state.routes = [];
+      updateRouteMetrics(null);
+      if (alternativesBar) alternativesBar.hidden = true;
+      const message = error.message || "Unable to fetch road route.";
+      showFormFeedback(message, "error");
+      showMapError(message);
+    } finally {
+      if (compareSubmitBtn) compareSubmitBtn.disabled = false;
+      if (compareSubmitLabel) compareSubmitLabel.textContent = "Compare Rides";
+    }
+  }
+
+  /* -------------------------------------------------------
+     Wire Compare Page Controls
+  ------------------------------------------------------- */
+  if (compareForm) {
+    const pickupStatusEl = document.getElementById("pickup-status");
+    const destStatusEl = document.getElementById("destination-status");
+
+    createLocationAutocomplete({
+      input: pickupInput,
+      listEl: document.getElementById("pickup-suggestions"),
+      spinnerEl: document.getElementById("pickup-spinner"),
+      statusEl: pickupStatusEl,
+      key: "pickup",
+    });
+
+    createLocationAutocomplete({
+      input: destinationInput,
+      listEl: document.getElementById("destination-suggestions"),
+      spinnerEl: document.getElementById("destination-spinner"),
+      statusEl: destStatusEl,
+      key: "destination",
+    });
+
+    if (swapBtn && pickupInput && destinationInput) {
+      swapBtn.addEventListener("click", () => {
+        const tempText = pickupInput.value;
+        pickupInput.value = destinationInput.value;
+        destinationInput.value = tempText;
+
+        const tempLoc = state.pickup;
+        state.pickup = state.destination;
+        state.destination = tempLoc;
+
+        if (state.pickup) {
+          setStatusHint(
+            pickupStatusEl,
+            `Selected (${state.pickup.latitude.toFixed(4)}, ${state.pickup.longitude.toFixed(4)})`,
+            "selected"
+          );
+        } else {
+          setStatusHint(pickupStatusEl, "Type at least 2 characters and select a location.", "default");
+        }
+
+        if (state.destination) {
+          setStatusHint(
+            destStatusEl,
+            `Selected (${state.destination.latitude.toFixed(4)}, ${state.destination.longitude.toFixed(4)})`,
+            "selected"
+          );
+        } else {
+          setStatusHint(destStatusEl, "Type at least 2 characters and select a location.", "default");
+        }
+
+        if (state.pickup && state.destination) {
+          calculateRoute();
+        }
+      });
+    }
+
+    compareForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+      calculateRoute();
+    });
+  }
+})();

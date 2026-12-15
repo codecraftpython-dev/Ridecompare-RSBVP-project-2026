@@ -1,0 +1,275 @@
+{% extends "base.html" %}
+
+{% block head_extra %}
+<script>
+  window.RIDECOMPARE_MAP_CONFIG = {
+    provider: {{ map_provider|tojson }},
+    geocodingProvider: {{ geocoding_provider|tojson }},
+    routingProvider: {{ routing_provider|tojson }}
+  };
+</script>
+{% if map_provider == 'google' and google_maps_browser_key %}
+<script>
+  (g=>{var h,a,k,p="The Google Maps JavaScript API",c="google",l="importLibrary",q="__ib__",m=document,b=window;b=b[c]||(b[c]={});var d=b.maps||(b.maps={}),r=new Set,e=new URLSearchParams,u=()=>h||(h=new Promise(async(f,n)=>{await (a=m.createElement("script"));e.set("libraries",[...r]+"");for(k in g)e.set(k.replace(/[A-Z]/g,t=>"_"+t[0].toLowerCase()),g[k]);e.set("callback",c+".maps."+q);a.src=`https://maps.${c}apis.com/maps/api/js?`+e;d[q]=f;a.onerror=()=>h=n(Error(p+" could not load."));a.nonce=m.querySelector("script[nonce]")?.nonce||"";m.head.append(a)}));d[l]?console.warn(p+" only loads once. Ignoring:",g):d[l]=(f,...n)=>r.add(f)&&u().then(()=>d[l](f,...n))})({
+    key: {{ google_maps_browser_key|tojson }},
+    v: "weekly"
+  });
+</script>
+{% else %}
+<link
+  rel="stylesheet"
+  href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+  crossorigin=""
+>
+<script
+  src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+  crossorigin=""
+></script>
+{% endif %}
+{% endblock %}
+
+{% block content %}
+<div class="compare-layout">
+  <!-- Left Column: Trip Input & Simulator Controls -->
+  <section class="panel trip-panel" aria-labelledby="trip-planner-heading">
+    <div class="panel-header">
+      <div>
+        <h2 id="trip-planner-heading" class="panel-title">Trip Planner</h2>
+        <p class="panel-subtitle">Search pickup and destination locations to compute an actual road route.</p>
+      </div>
+      <span class="badge badge-accent">Live Routing</span>
+    </div>
+
+    <form id="compare-form" class="trip-form" novalidate>
+      <div class="location-group">
+        <div class="form-field autocomplete-field">
+          <label for="pickup-input" class="field-label">Pickup Location</label>
+          <div class="input-wrapper">
+            <span class="input-dot dot-pickup" aria-hidden="true"></span>
+            <input
+              id="pickup-input"
+              name="pickup"
+              type="text"
+              class="text-input"
+              placeholder="Search pickup (e.g., Connaught Place)"
+              autocomplete="off"
+              role="combobox"
+              aria-autocomplete="list"
+              aria-expanded="false"
+              aria-controls="pickup-suggestions"
+              aria-describedby="pickup-status"
+            >
+            <span id="pickup-spinner" class="input-spinner" aria-hidden="true" hidden></span>
+          </div>
+          <ul
+            id="pickup-suggestions"
+            class="suggestions-list"
+            role="listbox"
+            aria-label="Pickup location suggestions"
+            hidden
+          ></ul>
+          <small id="pickup-status" class="field-hint">Type at least 2 characters and select a location.</small>
+        </div>
+
+        <div class="swap-row">
+          <button id="swap-locations-btn" type="button" class="btn-outline-animated btn-swap" aria-label="Swap pickup and destination locations">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="17 1 21 5 17 9"></polyline>
+              <path d="M3 11V9a4 4 0 0 1 4-4h14"></path>
+              <polyline points="7 23 3 19 7 15"></polyline>
+              <path d="M21 13v2a4 4 0 0 1-4 4H3"></path>
+            </svg>
+            <span>Swap Locations</span>
+          </button>
+        </div>
+
+        <div class="form-field autocomplete-field">
+          <label for="destination-input" class="field-label">Destination Location</label>
+          <div class="input-wrapper">
+            <span class="input-dot dot-destination" aria-hidden="true"></span>
+            <input
+              id="destination-input"
+              name="destination"
+              type="text"
+              class="text-input"
+              placeholder="Search destination (e.g., India Gate)"
+              autocomplete="off"
+              role="combobox"
+              aria-autocomplete="list"
+              aria-expanded="false"
+              aria-controls="destination-suggestions"
+              aria-describedby="destination-status"
+            >
+            <span id="destination-spinner" class="input-spinner" aria-hidden="true" hidden></span>
+          </div>
+          <ul
+            id="destination-suggestions"
+            class="suggestions-list"
+            role="listbox"
+            aria-label="Destination location suggestions"
+            hidden
+          ></ul>
+          <small id="destination-status" class="field-hint">Type at least 2 characters and select a location.</small>
+        </div>
+      </div>
+
+      <fieldset class="vehicle-fieldset">
+        <legend class="field-label">Vehicle Category</legend>
+        <div class="vehicle-grid" role="radiogroup" aria-label="Select vehicle category">
+          {% for vehicle in vehicles %}
+          <label class="vehicle-option">
+            <input
+              type="radio"
+              name="vehicle"
+              value="{{ vehicle.id }}"
+              {% if loop.first %}checked{% endif %}
+            >
+            <span class="vehicle-card">
+              <span class="vehicle-name">{{ vehicle.name }}</span>
+              <span class="vehicle-desc">{{ vehicle.description }}</span>
+            </span>
+          </label>
+          {% endfor %}
+        </div>
+      </fieldset>
+
+      <div id="form-feedback" class="alert-box" role="status" aria-live="polite" hidden></div>
+
+      <div class="form-actions">
+        <button id="compare-submit-btn" type="submit" class="btn-outline-animated btn-primary-outline">
+          <span id="compare-submit-label">Compare Rides</span>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="5" y1="12" x2="19" y2="12"></line>
+            <polyline points="12 5 19 12 12 19"></polyline>
+          </svg>
+        </button>
+      </div>
+    </form>
+
+    <div class="subpanel-divider"></div>
+
+    <div class="simulator-preview">
+      <div class="subpanel-header">
+        <h3 class="subpanel-title">Dynamic Pricing Simulator</h3>
+        <span class="badge badge-neutral">Milestone 7</span>
+      </div>
+      <p class="muted-text">Traffic, demand multiplier, and weather scenario controls will attach here once the mathematical fare engine is active.</p>
+    </div>
+  </section>
+
+  <!-- Right Column: Route Map & Fare Comparison Skeleton -->
+  <div class="results-column">
+    <!-- Interactive Route Map -->
+    <section class="panel map-panel" aria-labelledby="route-map-heading">
+      <div class="panel-header">
+        <div>
+          <h2 id="route-map-heading" class="panel-title">Route Map</h2>
+          <p class="panel-subtitle">
+            {% if map_provider == 'google' %}
+            Google Maps visualization with real road-route distance, duration, and clickable alternatives.
+            {% else %}
+            OpenStreetMap visualization with real road-route distance and duration.
+            {% endif %}
+          </p>
+        </div>
+        <div class="route-metrics-strip">
+          <div class="metric-chip">
+            <span class="metric-label">Distance</span>
+            <strong id="route-distance-value" class="metric-value">-- km</strong>
+          </div>
+          <div class="metric-chip">
+            <span class="metric-label">Est. Duration</span>
+            <strong id="route-duration-value" class="metric-value">-- min</strong>
+          </div>
+        </div>
+      </div>
+
+      <div id="route-alternatives-bar" class="route-alternatives-bar" hidden>
+        <span class="alternatives-label">Available Routes:</span>
+        <div id="route-alternatives-list" class="alternatives-chips"></div>
+      </div>
+
+      <div id="map-canvas" class="map-container" aria-label="Interactive route map">
+        <div id="route-map" class="route-map-canvas"></div>
+
+        <div id="map-empty-overlay" class="map-overlay">
+          <div class="empty-state">
+            <div class="empty-icon" aria-hidden="true">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
+                <circle cx="12" cy="10" r="3"></circle>
+              </svg>
+            </div>
+            <h3>Select Pickup &amp; Destination</h3>
+            <p>Choose locations from the Trip Planner suggestions and click Compare Rides to plot the road route.</p>
+          </div>
+        </div>
+
+        <div id="map-loading-overlay" class="map-overlay map-overlay-loading" hidden>
+          <div class="loading-pill">
+            <span class="input-spinner" aria-hidden="true"></span>
+            <span>Calculating road route...</span>
+          </div>
+        </div>
+
+        <div id="map-error-overlay" class="map-overlay map-overlay-error" hidden>
+          <div class="empty-state">
+            <h3>Map or Route Unavailable</h3>
+            <p id="map-error-text">Unable to display the route right now.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Fare Comparison Skeleton (Milestone 4+) -->
+    <section class="panel comparison-panel" aria-labelledby="fare-results-heading">
+      <div class="panel-header">
+        <div>
+          <h2 id="fare-results-heading" class="panel-title">Fare Comparison Results</h2>
+          <p class="panel-subtitle">Independent provider pricing models with full cost breakdown (Milestone 4).</p>
+        </div>
+        <span class="badge badge-accent">Estimated Model Output</span>
+      </div>
+
+      <div class="recommendation-strip" aria-label="Recommendation categories">
+        <div class="rec-slot">
+          <span class="rec-tag rec-cheapest">Cheapest Ride</span>
+          <span class="rec-value">Awaiting fare engine (Milestone 4–6)</span>
+        </div>
+        <div class="rec-slot">
+          <span class="rec-tag rec-fastest">Fastest Ride</span>
+          <span class="rec-value">Awaiting fare engine (Milestone 4–6)</span>
+        </div>
+        <div class="rec-slot">
+          <span class="rec-tag rec-best">Best Overall</span>
+          <span class="rec-value">Awaiting multi-factor scoring (Milestone 6)</span>
+        </div>
+      </div>
+
+      <div class="provider-cards-grid">
+        {% for provider in providers %}
+        <article class="provider-card provider-card-empty">
+          <div class="provider-card-top">
+            <div>
+              <h3 class="provider-name">{{ provider.name }}</h3>
+              <p class="provider-model-label">{{ provider.model_label }}</p>
+            </div>
+            <span class="badge badge-neutral">Simulated</span>
+          </div>
+
+          <div class="fare-placeholder">
+            <span class="fare-amount">--</span>
+            <span class="fare-caption">Estimated fare will appear after Milestone 4</span>
+          </div>
+
+          <div class="skeleton-lines" aria-hidden="true">
+            <div class="skeleton-line w-75"></div>
+            <div class="skeleton-line w-50"></div>
+          </div>
+        </article>
+        {% endfor %}
+      </div>
+    </section>
+  </div>
+</div>
+{% endblock %}

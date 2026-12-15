@@ -1,0 +1,124 @@
+"""Flask application factory for RideCompare."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from flask import Flask, jsonify, request
+
+from ridecompare.config import Config
+
+
+def create_app(config_class: type[Config] = Config) -> Flask:
+    """Create and configure the RideCompare Flask application."""
+    app = Flask(
+        __name__,
+        template_folder="templates",
+        static_folder="static",
+        instance_relative_config=True,
+    )
+    app.config.from_object(config_class)
+
+    # Ensure instance directory exists for SQLite and runtime artifacts
+    Path(app.instance_path).mkdir(parents=True, exist_ok=True)
+
+    # Initialize backend location and routing services
+    from ridecompare.services.location_service import LocationService
+    from ridecompare.services.routing_service import RoutingService
+
+    app.extensions["location_service"] = LocationService(
+        provider=app.config["GEOCODING_PROVIDER"],
+        base_url=app.config["GEOCODING_BASE_URL"],
+        google_base_url=app.config["GOOGLE_PLACES_BASE_URL"],
+        google_api_key=app.config["GOOGLE_MAPS_SERVER_KEY"],
+        user_agent=app.config["GEOCODING_USER_AGENT"],
+        timeout_seconds=app.config["GEOCODING_TIMEOUT_SECONDS"],
+        cache_ttl_seconds=app.config["GEOCODING_CACHE_TTL_SECONDS"],
+        max_results=app.config["GEOCODING_MAX_RESULTS"],
+    )
+    app.extensions["routing_service"] = RoutingService(
+        provider=app.config["ROUTING_PROVIDER"],
+        base_url=app.config["ROUTING_BASE_URL"],
+        google_base_url=app.config["GOOGLE_ROUTES_BASE_URL"],
+        google_api_key=app.config["GOOGLE_MAPS_SERVER_KEY"],
+        user_agent=app.config["GEOCODING_USER_AGENT"],
+        timeout_seconds=app.config["ROUTING_TIMEOUT_SECONDS"],
+        cache_ttl_seconds=app.config["ROUTING_CACHE_TTL_SECONDS"],
+        api_key=app.config["OPENROUTESERVICE_API_KEY"],
+        similarity_tolerance_meters=app.config["ROUTE_SIMILARITY_TOLERANCE_METERS"],
+        similarity_threshold=app.config["ROUTE_SIMILARITY_THRESHOLD"],
+        similarity_sample_count=app.config["ROUTE_SIMILARITY_SAMPLE_COUNT"],
+    )
+
+    # Register blueprints
+    from ridecompare.web.routes import web_bp
+    from ridecompare.api.routes import api_bp
+
+    app.register_blueprint(web_bp)
+    app.register_blueprint(api_bp, url_prefix="/api")
+
+    _register_error_handlers(app)
+    return app
+
+
+def _register_error_handlers(app: Flask) -> None:
+    """Register JSON error handlers for API routes and clean HTML fallback for web."""
+
+    @app.errorhandler(400)
+    def bad_request(error):
+        if request.path.startswith("/api/"):
+            return jsonify({"status": "error", "error": "Bad Request", "message": str(error)}), 400
+        return jsonify({"status": "error", "error": "Bad Request"}), 400
+
+    @app.errorhandler(404)
+    def not_found(error):
+        if request.path.startswith("/api/"):
+            return (
+                jsonify(
+                    {
+                        "status": "error",
+                        "error": "Not Found",
+                        "message": f"API endpoint '{request.path}' does not exist.",
+                    }
+                ),
+                404,
+            )
+        return (
+            jsonify(
+                {
+                    "status": "error",
+                    "error": "Page Not Found",
+                    "message": f"Requested path '{request.path}' was not found.",
+                }
+            ),
+            404,
+        )
+
+    @app.errorhandler(405)
+    def method_not_allowed(error):
+        if request.path.startswith("/api/"):
+            return (
+                jsonify(
+                    {
+                        "status": "error",
+                        "error": "Method Not Allowed",
+                        "message": f"Method {request.method} is not allowed for '{request.path}'.",
+                    }
+                ),
+                405,
+            )
+        return jsonify({"status": "error", "error": "Method Not Allowed"}), 405
+
+    @app.errorhandler(500)
+    def internal_error(error):
+        if request.path.startswith("/api/"):
+            return (
+                jsonify(
+                    {
+                        "status": "error",
+                        "error": "Internal Server Error",
+                        "message": "An unexpected server error occurred.",
+                    }
+                ),
+                500,
+            )
+        return jsonify({"status": "error", "error": "Internal Server Error"}), 500

@@ -1,0 +1,239 @@
+"""REST API routes for RideCompare."""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from flask import Blueprint, current_app, jsonify, request
+
+from ridecompare.services.geo_validation import CoordinateValidationError, parse_coordinate_point
+from ridecompare.services.location_service import (
+    LocationProviderError,
+    LocationTimeoutError,
+    LocationValidationError,
+)
+from ridecompare.services.routing_service import (
+    RouteNotFoundError,
+    RouteProviderError,
+    RouteTimeoutError,
+    RouteValidationError,
+)
+
+api_bp = Blueprint("api", __name__)
+
+
+def _api_error(error_type: str, message: str, status_code: int):
+    """Build a consistent JSON error payload for API endpoints."""
+    return (
+        jsonify(
+            {
+                "status": "error",
+                "error": error_type,
+                "message": message,
+            }
+        ),
+        status_code,
+    )
+
+
+@api_bp.get("/health")
+def health_check():
+    """Return service health and current milestone readiness."""
+    return (
+        jsonify(
+            {
+                "status": "ok",
+                "service": current_app.config["APP_NAME"],
+                "subtitle": current_app.config["APP_SUBTITLE"],
+                "version": current_app.config["APP_VERSION"],
+                "current_milestone": current_app.config["CURRENT_MILESTONE"],
+                "milestones": current_app.config["MILESTONE_STATUS"],
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+            }
+        ),
+        200,
+    )
+
+
+@api_bp.get("/config")
+def public_config():
+    """Return non-sensitive public configuration for the frontend."""
+    has_browser_key = bool(current_app.config.get("GOOGLE_MAPS_BROWSER_KEY"))
+    has_server_key = bool(current_app.config.get("GOOGLE_MAPS_SERVER_KEY"))
+    map_provider = (
+        current_app.config.get("MAP_PROVIDER", "leaflet")
+        if (current_app.config.get("MAP_PROVIDER") != "google" or has_browser_key)
+        else "leaflet"
+    )
+    return (
+        jsonify(
+            {
+                "status": "ok",
+                "app_name": current_app.config["APP_NAME"],
+                "version": current_app.config["APP_VERSION"],
+                "current_milestone": current_app.config["CURRENT_MILESTONE"],
+                "providers": current_app.config["SUPPORTED_PROVIDERS"],
+                "vehicles": current_app.config["SUPPORTED_VEHICLES"],
+                "features": current_app.config["MILESTONE_STATUS"],
+                "routing_provider": current_app.config["ROUTING_PROVIDER"],
+                "geocoding_provider": current_app.config["GEOCODING_PROVIDER"],
+                "map_provider": map_provider,
+                "google_maps_configured": bool(has_browser_key and has_server_key),
+                "data_policy_notice": (
+                    "All provider fares are model-based estimates calculated from "
+                    "configurable mathematical pricing parameters, not live provider quotations."
+                ),
+            }
+        ),
+        200,
+    )
+
+
+def _parse_location_query_params():
+    query = request.args.get("q", "")
+    limit_raw = request.args.get("limit")
+    limit: int | None = None
+    if limit_raw is not None and limit_raw != "":
+        try:
+            limit = int(limit_raw)
+        except ValueError:
+            raise LocationValidationError("Parameter 'limit' must be an integer.")
+    return query, limit
+
+
+@api_bp.get("/locations/search")
+def search_locations():
+    """Search geographical locations via the configured server-side geocoding provider."""
+    try:
+        query, limit = _parse_location_query_params()
+    except LocationValidationError as exc:
+        return _api_error("Validation Error", str(exc), 400)
+
+    location_service = current_app.extensions["location_service"]
+    try:
+        results = location_service.search(query, limit=limit)
+    except LocationValidationError as exc:
+        return _api_error("Validation Error", str(exc), 400)
+    except LocationTimeoutError as exc:
+        return _api_error("Gateway Timeout", str(exc), 504)
+    except LocationProviderError as exc:
+        return _api_error("Bad Gateway", str(exc), 502)
+
+    return (
+        jsonify(
+            {
+                "status": "success",
+                "provider": location_service.provider,
+                "query": query.strip(),
+                "count": len(results),
+                "results": results,
+            }
+        ),
+        200,
+    )
+
+
+@api_bp.get("/locations/autocomplete")
+def autocomplete_locations():
+    """Return type-ahead location suggestions via Places API (New) or configured provider."""
+    try:
+        query, limit = _parse_location_query_params()
+    except LocationValidationError as exc:
+        return _api_error("Validation Error", str(exc), 400)
+
+    location_service = current_app.extensions["location_service"]
+    try:
+        results = location_service.autocomplete(query, limit=limit)
+    except LocationValidationError as exc:
+        return _api_error("Validation Error", str(exc), 400)
+    except LocationTimeoutError as exc:
+        return _api_error("Gateway Timeout", str(exc), 504)
+    except LocationProviderError as exc:
+        return _api_error("Bad Gateway", str(exc), 502)
+
+    return (
+        jsonify(
+            {
+                "status": "success",
+                "provider": location_service.provider,
+                "query": query.strip(),
+                "count": len(results),
+                "results": results,
+            }
+        ),
+        200,
+    )
+
+
+@api_bp.get("/locations/details")
+def location_details():
+    """Resolve a Google Place ID to validated coordinates and formatted place details."""
+    place_id = request.args.get("place_id", "")
+    location_service = current_app.extensions["location_service"]
+    try:
+        place = location_service.get_place_details(place_id)
+    except LocationValidationError as exc:
+        return _api_error("Validation Error", str(exc), 400)
+    except LocationTimeoutError as exc:
+        return _api_error("Gateway Timeout", str(exc), 504)
+    except LocationProviderError as exc:
+        return _api_error("Bad Gateway", str(exc), 502)
+
+    return (
+        jsonify(
+            {
+                "status": "success",
+                "provider": location_service.provider,
+                "place": place,
+            }
+        ),
+        200,
+    )
+
+
+@api_bp.post("/routes")
+def calculate_route():
+    """Calculate an actual road route between pickup and destination coordinates."""
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return _api_error("Validation Error", "Request body must be a valid JSON object.", 400)
+
+    try:
+        p_lat, p_lon = parse_coordinate_point(payload.get("pickup"), label="pickup")
+        d_lat, d_lon = parse_coordinate_point(payload.get("destination"), label="destination")
+    except CoordinateValidationError as exc:
+        return _api_error("Validation Error", str(exc), 400)
+
+    routing_service = current_app.extensions["routing_service"]
+    try:
+        route_data = routing_service.get_route(p_lat, p_lon, d_lat, d_lon)
+    except RouteValidationError as exc:
+        return _api_error("Validation Error", str(exc), 400)
+    except RouteNotFoundError as exc:
+        return _api_error("Route Not Found", str(exc), 404)
+    except RouteTimeoutError as exc:
+        return _api_error("Gateway Timeout", str(exc), 504)
+    except RouteProviderError as exc:
+        return _api_error("Bad Gateway", str(exc), 502)
+
+    route_payload = {
+        "distance_km": route_data["distance_km"],
+        "duration_minutes": route_data["duration_minutes"],
+        "geometry": route_data["route_geometry"],
+        "route_coordinates": route_data["route_coordinates"],
+        "alternatives": route_data["alternative_routes"],
+    }
+    if route_data.get("summary"):
+        route_payload["summary"] = route_data["summary"]
+    if route_data.get("route_labels"):
+        route_payload["route_labels"] = route_data["route_labels"]
+
+    return (
+        jsonify(
+            {
+                "status": "success",
+                "provider": route_data["provider"],
+                "route": route_payload,
+            }
+        ),
+        200,
+    )

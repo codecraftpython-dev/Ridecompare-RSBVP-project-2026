@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+
+{% block content %}
+<section class="panel">
+  <div class="panel-header">
+    <div>
+      <h2 class="panel-title">Journey History</h2>
+      <p class="panel-subtitle">Searchable SQLite log of past route comparisons and savings estimates.</p>
+    </div>
+    <span class="badge badge-neutral">Scheduled: Milestone 8</span>
+  </div>
+
+  <div class="empty-state-panel">
+    <h3>No Stored Journeys Yet</h3>
+    <p>Journey persistence tables (<code>journeys</code>, <code>fare_results</code>, <code>scenarios</code>) and search/filter controls will be activated in Milestone 8.</p>
+    <a href="{{ url_for('web.home') }}" class="btn-outline-animated">Return to Compare Rides</a>
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+
+{% block content %}
+<section class="panel">
+  <div class="panel-header">
+    <div>
+      <h2 class="panel-title">Analytics Dashboard</h2>
+      <p class="panel-subtitle">Aggregated commuter savings, provider distributions, and traffic scenario impact.</p>
+    </div>
+    <span class="badge badge-neutral">Scheduled: Milestone 8</span>
+  </div>
+
+  <div class="kpi-grid">
+    <div class="kpi-card">
+      <span class="kpi-label">Total Comparisons</span>
+      <strong class="kpi-value">--</strong>
+      <span class="kpi-meta">Requires SQLite persistence (M8)</span>
+    </div>
+    <div class="kpi-card">
+      <span class="kpi-label">Average Estimated Fare</span>
+      <strong class="kpi-value">--</strong>
+      <span class="kpi-meta">Across Uber, Ola &amp; Rapido models</span>
+    </div>
+    <div class="kpi-card">
+      <span class="kpi-label">Potential Savings</span>
+      <strong class="kpi-value text-accent">--</strong>
+      <span class="kpi-meta">Monthly &amp; yearly projections</span>
+    </div>
+    <div class="kpi-card">
+      <span class="kpi-label">Top Vehicle Category</span>
+      <strong class="kpi-value">--</strong>
+      <span class="kpi-meta">Bike / Auto / Cab frequency</span>
+    </div>
+  </div>
+
+  <div class="empty-state-panel">
+    <h3>Chart.js Analytics Pending Database Integration</h3>
+    <p>Once Milestone 4 (Fare Engine) and Milestone 8 (SQLite History &amp; Analytics) are implemented, this page will render live provider comparison charts, fare distribution histograms, and traffic scenario curves using Chart.js.</p>
+  </div>
+</section>
+{% endblock %}

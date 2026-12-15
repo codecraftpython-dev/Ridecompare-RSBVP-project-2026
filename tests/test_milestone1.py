@@ -1,0 +1,73 @@
+"""Milestone 1 tests: Flask server, config endpoint, error handlers, and frontend pages."""
+
+from __future__ import annotations
+
+import unittest
+
+from ridecompare import create_app
+from ridecompare.config import TestingConfig
+
+
+class Milestone1TestCase(unittest.TestCase):
+    """Verify Milestone 1 application setup and skeleton routes."""
+
+    def setUp(self) -> None:
+        self.app = create_app(TestingConfig)
+        self.client = self.app.test_client()
+
+    def test_health_endpoint(self) -> None:
+        response = self.client.get("/api/health")
+        self.assertEqual(response.status_code, 200)
+        payload = response.get_json()
+        self.assertIsNotNone(payload)
+        self.assertEqual(payload["status"], "ok")
+        self.assertEqual(payload["service"], "RideCompare")
+        self.assertGreaterEqual(payload["current_milestone"], 1)
+        self.assertIn("timestamp", payload)
+        self.assertTrue(payload["milestones"]["project_setup"])
+
+    def test_config_endpoint_exposes_only_safe_public_data(self) -> None:
+        response = self.client.get("/api/config")
+        self.assertEqual(response.status_code, 200)
+        payload = response.get_json()
+        self.assertEqual(payload["status"], "ok")
+
+        provider_ids = [p["id"] for p in payload["providers"]]
+        vehicle_ids = [v["id"] for v in payload["vehicles"]]
+        self.assertEqual(provider_ids, ["uber", "ola", "rapido"])
+        self.assertEqual(vehicle_ids, ["bike", "auto", "cab"])
+        self.assertIn("data_policy_notice", payload)
+
+        raw_text = response.get_data(as_text=True)
+        self.assertNotIn("SECRET_KEY", raw_text)
+        self.assertNotIn("OPENROUTESERVICE_API_KEY", raw_text)
+
+    def test_api_404_and_405_return_json(self) -> None:
+        not_found_resp = self.client.get("/api/does-not-exist")
+        self.assertEqual(not_found_resp.status_code, 404)
+        self.assertEqual(not_found_resp.get_json()["status"], "error")
+
+        method_resp = self.client.post("/api/health")
+        self.assertEqual(method_resp.status_code, 405)
+        self.assertEqual(method_resp.get_json()["status"], "error")
+
+    def test_all_frontend_pages_render(self) -> None:
+        routes_and_titles = [
+            ("/", "Compare Rides"),
+            ("/analytics", "Analytics Dashboard"),
+            ("/history", "Journey History"),
+            ("/research", "Research Lab"),
+            ("/about", "About RideCompare"),
+        ]
+        for path, expected_text in routes_and_titles:
+            with self.subTest(path=path):
+                resp = self.client.get(path)
+                self.assertEqual(resp.status_code, 200)
+                html = resp.get_data(as_text=True)
+                self.assertIn(expected_text, html)
+                self.assertIn("styles.css", html)
+                self.assertIn("app.js", html)
+
+
+if __name__ == "__main__":
+    unittest.main()

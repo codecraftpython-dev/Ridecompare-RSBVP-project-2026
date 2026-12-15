@@ -1,0 +1,1 @@
+"""Web views blueprint package."""
