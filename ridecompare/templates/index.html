@@ -32,18 +32,18 @@
 {% endblock %}
 
 {% block page_hero %}
-<section class="saas-hero" aria-labelledby="hero-heading">
-  <div class="saas-hero-inner">
+<section class="saas-hero consumer-hero" aria-labelledby="hero-heading">
+  <div class="saas-hero-inner consumer-hero-inner">
     <div class="hero-copy">
       <div class="hero-eyebrow-row">
-        <span class="hero-eyebrow">Mathematical Mobility Intelligence</span>
-        <span class="hero-version-chip">KVS / RSBVP Exhibition &middot; v{{ app_version }}</span>
+        <span class="hero-eyebrow">Smart Commuter Fare Guide</span>
+        <span class="hero-version-chip">India Urban &amp; Intercity Corridors</span>
       </div>
       <h1 id="hero-heading" class="hero-title">
-        Compare Ride Fares with Transparent Road-Route Economics
+        Compare Bike, Auto &amp; Cab Fares Before You Book
       </h1>
       <p class="hero-lead">
-        Evaluate Uber-inspired, Ola-inspired, and Rapido-inspired pricing models across Bike, Auto, and Cab categories using real road geometry, multi-factor ranking, and dynamic traffic &amp; weather simulation.
+        Check transparent cost estimates for Uber-inspired, Ola-inspired, and Rapido-inspired rides across real road routes &mdash; and see how traffic or rain changes your trip before you step out.
       </p>
       <div class="hero-cta-row">
         <a id="hero-compare-cta" href="#compare-workspace" class="hero-cta-primary">
@@ -58,33 +58,36 @@
           Try Offline Demo Mode
         </button>
         {% endif %}
-        <a href="{{ url_for('web.research') }}" class="hero-cta-ghost">
-          Open Research Lab
-        </a>
+      </div>
+      <div class="hero-trust-pills" aria-label="Key highlights">
+        <span class="hero-trust-pill">9 transparent INR estimates</span>
+        <span class="hero-trust-pill">Distinct road routes mapped</span>
+        <span class="hero-trust-pill">Offline Demo ready</span>
       </div>
     </div>
 
-    <div class="hero-spec-card" aria-label="Platform capabilities overview">
-      <div class="hero-spec-header">
-        <span class="hero-spec-title">Platform Architecture</span>
-        <span class="badge badge-info">Model Estimates</span>
-      </div>
-      <div class="hero-spec-grid">
-        <div class="hero-spec-item">
-          <span class="hero-spec-value">9 Fare Models</span>
-          <span class="hero-spec-label">3 provider models (Uber/Ola/Rapido-inspired) &times; 3 vehicles (Bike, Auto, Cab)</span>
-        </div>
-        <div class="hero-spec-item">
-          <span class="hero-spec-value">40 m / 90% Filter</span>
-          <span class="hero-spec-label">Deduplicates routes within 40 m path tolerance &ge; 90% overlap</span>
-        </div>
-        <div class="hero-spec-item">
-          <span class="hero-spec-value">62.5% / 37.5%</span>
-          <span class="hero-spec-label">Active Best Overall weights: Price vs. Travel Time (availability excluded)</span>
-        </div>
-        <div class="hero-spec-item">
-          <span class="hero-spec-value">5 Demo Routes</span>
-          <span class="hero-spec-label">Curated Offline Exhibition sample Indian corridors (zero API calls)</span>
+    <div class="hero-media-card">
+      <div class="hero-image-frame">
+        <img
+          src="{{ url_for('static', filename='images/hero-mobility.webp') }}"
+          alt="Hatchback cab, green-and-yellow auto-rickshaw, and helmeted commuter motorbike moving along a sunlit Indian city avenue"
+          class="hero-mobility-img"
+          width="1120"
+          height="630"
+        >
+        <div class="hero-floating-strip">
+          <div class="hero-mini-stat">
+            <span class="hero-mini-kicker">Vehicles</span>
+            <strong>Bike &middot; Auto &middot; Cab</strong>
+          </div>
+          <div class="hero-mini-stat">
+            <span class="hero-mini-kicker">Pricing View</span>
+            <strong>Base + km + min</strong>
+          </div>
+          <div class="hero-mini-stat">
+            <span class="hero-mini-kicker">What-If Check</span>
+            <strong>Traffic &amp; Rain</strong>
+          </div>
         </div>
       </div>
     </div>
@@ -93,40 +96,211 @@
 {% endblock %}
 
 {% block content %}
-<!-- Feature Highlights Strip -->
-<section class="feature-strip" aria-label="Core platform capabilities">
-  <article class="feature-mini-card">
-    <span class="feature-icon-chip" aria-hidden="true">₹</span>
-    <div>
-      <h2 class="feature-mini-title">Smart Fare Comparison</h2>
-      <p class="feature-mini-desc">Decimal-precision base, distance, time, minimum-fare &amp; demand breakdowns across 9 combinations.</p>
-    </div>
-  </article>
-  <article class="feature-mini-card">
-    <span class="feature-icon-chip" aria-hidden="true">⇄</span>
-    <div>
-      <h2 class="feature-mini-title">Route Intelligence</h2>
-      <p class="feature-mini-desc">Google Routes API geometry deduplicated into genuinely distinct primary &amp; alternative corridors.</p>
-    </div>
-  </article>
-  <article class="feature-mini-card">
-    <span class="feature-icon-chip" aria-hidden="true">★</span>
-    <div>
-      <h2 class="feature-mini-title">Multi-Factor Ranking</h2>
-      <p class="feature-mini-desc">Transparent Cheapest Ride, Fastest Route &amp; Best Overall scoring with availability disclosure.</p>
-    </div>
-  </article>
-  <article class="feature-mini-card">
-    <span class="feature-icon-chip" aria-hidden="true">⚡</span>
-    <div>
-      <h2 class="feature-mini-title">Dynamic Scenario Simulator</h2>
-      <p class="feature-mini-desc">Quantify illustrative Normal/Moderate/Heavy traffic, Clear/Rainy weather &amp; 1.0x–2.0x demand shifts.</p>
-    </div>
-  </article>
+<!-- 4. How It Works: Three Visual Steps -->
+<section class="editorial-section editorial-warm" aria-labelledby="how-it-works-heading">
+  <div class="section-head-centered">
+    <span class="section-eyebrow">Simple 3-Step Workflow</span>
+    <h2 id="how-it-works-heading" class="section-heading">How RideCompare Works</h2>
+    <p class="section-lead">Plan smarter in under a minute without guessing surge charges or bouncing between apps.</p>
+  </div>
+
+  <div class="steps-visual-grid">
+    <article class="visual-step-card">
+      <div class="visual-step-media">
+        <img
+          src="{{ url_for('static', filename='images/step-1-locations.svg') }}"
+          alt="Illustration showing pickup and destination selection on a route path"
+          loading="lazy"
+        >
+        <span class="step-badge-pill">Step 01</span>
+      </div>
+      <h3>Enter Pickup &amp; Destination</h3>
+      <p>Search any Indian pickup and drop-off point, or pick one of five built-in sample routes in Offline Demo Mode.</p>
+    </article>
+
+    <article class="visual-step-card">
+      <div class="visual-step-media">
+        <img
+          src="{{ url_for('static', filename='images/step-2-compare.svg') }}"
+          alt="Illustration showing road alternatives alongside Bike, Auto, and Cab fare estimates"
+          loading="lazy"
+        >
+        <span class="step-badge-pill pill-blue">Step 02</span>
+      </div>
+      <h3>See Distinct Routes &amp; 9 Fares</h3>
+      <p>View genuinely separate road paths on the map alongside clear INR estimates for Uber, Ola, and Rapido-inspired models.</p>
+    </article>
+
+    <article class="visual-step-card">
+      <div class="visual-step-media">
+        <img
+          src="{{ url_for('static', filename='images/step-3-simulate.svg') }}"
+          alt="Illustration showing traffic, weather, and demand scenario sliders"
+          loading="lazy"
+        >
+        <span class="step-badge-pill pill-amber">Step 03</span>
+      </div>
+      <h3>Pick Winners or Test Traffic</h3>
+      <p>Compare Cheapest, Fastest, and Best Overall choices, or preview how heavy traffic and rain impact fare and travel time.</p>
+    </article>
+  </div>
 </section>
 
-<!-- Interactive Comparison Workspace -->
+<!-- 5. Bike, Auto & Cab Introduction -->
+<section class="editorial-section editorial-white" aria-labelledby="modes-heading">
+  <div class="section-head-row">
+    <div>
+      <span class="section-eyebrow eyebrow-teal">Choose the Right Ride</span>
+      <h2 id="modes-heading" class="section-heading">Bike, Auto &amp; Cab Compared Clearly</h2>
+    </div>
+    <p class="section-side-note">RideCompare automatically checks route distance and domestic road rules so infeasible vehicles are flagged transparently.</p>
+  </div>
+
+  <div class="modes-showcase-grid">
+    <article class="mode-showcase-card mode-card-teal">
+      <div class="mode-img-wrap">
+        <img
+          src="{{ url_for('static', filename='images/mode-bike.webp') }}"
+          alt="Helmeted commuter riding a clean two-wheeler on an Indian city road"
+          loading="lazy"
+          width="840"
+          height="630"
+        >
+        <span class="mode-pill mode-pill-teal">Urban Quick Trips</span>
+      </div>
+      <div class="mode-card-body">
+        <h3>Bike Taxi</h3>
+        <p>Ideal for solo short-distance commutes through busy city streets where speed and low base fares matter most.</p>
+        <ul class="mode-meta-list">
+          <li><strong>Model Scope:</strong> Intra-city &amp; suburban routes up to 50 km</li>
+          <li><strong>Strength:</strong> Lowest base &amp; per-km estimate</li>
+        </ul>
+      </div>
+    </article>
+
+    <article class="mode-showcase-card mode-card-amber">
+      <div class="mode-img-wrap">
+        <img
+          src="{{ url_for('static', filename='images/mode-auto.webp') }}"
+          alt="Green-and-yellow three-wheeler auto-rickshaw driving on a sunlit urban avenue"
+          loading="lazy"
+          width="840"
+          height="630"
+        >
+        <span class="mode-pill mode-pill-amber">Everyday Neighborhood</span>
+      </div>
+      <div class="mode-card-body">
+        <h3>Auto-Rickshaw</h3>
+        <p>Balanced mid-range option for market runs, metro connectors, and neighborhood hops with luggage or one companion.</p>
+        <ul class="mode-meta-list">
+          <li><strong>Model Scope:</strong> City &amp; regional routes up to 75 km</li>
+          <li><strong>Strength:</strong> Mid-tier cost with roomy seating</li>
+        </ul>
+      </div>
+    </article>
+
+    <article class="mode-showcase-card mode-card-blue">
+      <div class="mode-img-wrap">
+        <img
+          src="{{ url_for('static', filename='images/mode-cab.webp') }}"
+          alt="Silver-white urban hatchback cab parked cleanly beside a sunlit city curb"
+          loading="lazy"
+          width="840"
+          height="630"
+        >
+        <span class="mode-pill mode-pill-blue">City &amp; Intercity Comfort</span>
+      </div>
+      <div class="mode-card-body">
+        <h3>Hatchback / Sedan Cab</h3>
+        <p>Weather-protected ride built for group travel, airport transfers, or long highway trips across Indian cities.</p>
+        <ul class="mode-meta-list">
+          <li><strong>Model Scope:</strong> Valid city &amp; outstation road corridors</li>
+          <li><strong>Strength:</strong> Supports long-distance expressways</li>
+        </ul>
+      </div>
+    </article>
+  </div>
+</section>
+
+<!-- 6. Why Compare Before Choosing a Ride? -->
+<section class="editorial-section editorial-cream" aria-labelledby="why-compare-heading">
+  <div class="why-compare-grid">
+    <div class="why-compare-lead">
+      <span class="section-eyebrow eyebrow-coral">Why Compare First?</span>
+      <h2 id="why-compare-heading" class="section-heading">Small Differences in Route &amp; Time Add Up Fast</h2>
+      <p>
+        A slightly shorter route isn&rsquo;t always cheaper if slow urban signals stretch travel minutes, and a faster expressway isn&rsquo;t always necessary for an unhurried trip. Seeing every component clearly helps you decide with confidence.
+      </p>
+      <a href="#compare-workspace" class="btn-solid-navy">Jump to Fare Estimator</a>
+    </div>
+
+    <div class="why-benefits-stack">
+      <article class="why-benefit-item">
+        <span class="why-icon why-icon-blue" aria-hidden="true">01</span>
+        <div>
+          <h3>No Guessing Behind Total Prices</h3>
+          <p>See Base Fare, Distance Charge, Time Charge, Minimum Fare floor, and Demand multiplier individually instead of a single opaque number.</p>
+        </div>
+      </article>
+      <article class="why-benefit-item">
+        <span class="why-icon why-icon-teal" aria-hidden="true">02</span>
+        <div>
+          <h3>Genuinely Distinct Road Alternatives</h3>
+          <p>Near-duplicate routes are filtered out automatically so alternatives represent real choices like Yamuna Expressway versus highway corridors.</p>
+        </div>
+      </article>
+      <article class="why-benefit-item">
+        <span class="why-icon why-icon-coral" aria-hidden="true">03</span>
+        <div>
+          <h3>Traffic &amp; Rain Stress-Testing</h3>
+          <p>Preview illustrative Moderate or Heavy congestion and Rainy delays on your exact road route before demand spikes catch you off guard.</p>
+        </div>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- 7. Cheapest, Fastest & Best Overall Explained -->
+<section class="editorial-section editorial-slate" aria-labelledby="rankings-explainer-heading">
+  <div class="section-head-centered">
+    <span class="section-eyebrow">Transparent Ranking Logic</span>
+    <h2 id="rankings-explainer-heading" class="section-heading">How We Pick Cheapest, Fastest &amp; Best Overall</h2>
+    <p class="section-lead">Every trip is evaluated across all distinct road alternatives and all three pricing models, with clear reasons attached to every badge.</p>
+  </div>
+
+  <div class="rec-explainer-grid">
+    <article class="rec-explainer-card rec-explainer-teal">
+      <img src="{{ url_for('static', filename='images/rec-cheapest.svg') }}" alt="Lowest fare highlight badge" loading="lazy">
+      <span class="rec-tag rec-cheapest">Cheapest Ride</span>
+      <h3>Lowest Estimated Fare</h3>
+      <p>Finds the valid route-and-provider combination with the lowest total INR cost, and highlights any tied options fairly.</p>
+    </article>
+
+    <article class="rec-explainer-card rec-explainer-blue">
+      <img src="{{ url_for('static', filename='images/rec-fastest.svg') }}" alt="Fastest route clock illustration" loading="lazy">
+      <span class="rec-tag rec-fastest">Fastest Route</span>
+      <h3>Shortest Road Duration</h3>
+      <p>Highlights the corridor with the shortest route travel time. Because speed comes from the road route itself, no fake provider ETAs are invented.</p>
+    </article>
+
+    <article class="rec-explainer-card rec-explainer-amber">
+      <img src="{{ url_for('static', filename='images/rec-best.svg') }}" alt="Balanced price and time scale illustration" loading="lazy">
+      <span class="rec-tag rec-best">Best Overall</span>
+      <h3>Balanced Cost &amp; Time</h3>
+      <p>Scores candidates using normalized Price (62.5%) and Travel Time (37.5%), excluding unverified live driver availability rather than guessing it.</p>
+    </article>
+  </div>
+</section>
+
+<!-- 8. Existing Compare Rides Workspace -->
 <section id="compare-workspace" class="compare-workspace" aria-label="Interactive Ride Comparison Workspace">
+  <div class="workspace-banner-head">
+    <div>
+      <span class="section-eyebrow">Live Estimator &amp; Route Map</span>
+      <h2 class="section-heading">Interactive Ride Fare Comparator</h2>
+    </div>
+    <p class="section-side-note">Compare Live Google road routes or switch to Offline Demo Mode for instant sample testing.</p>
+  </div>
 <div class="compare-layout">
   <!-- Left Column: Trip Input & Simulator Controls -->
   <section class="panel trip-panel" aria-labelledby="trip-planner-heading">
@@ -618,62 +792,82 @@
 </div>
 </section>
 
-<!-- How It Works (3-Step Workflow) & Research Model Introduction -->
-<section class="homepage-info-grid" aria-label="Workflow and Research Overview">
-  <article class="panel workflow-panel">
-    <div class="panel-header">
-      <div>
-        <h2 class="panel-title">How RideCompare Works</h2>
-        <p class="panel-subtitle">End-to-end transparent modelling in three verified steps.</p>
-      </div>
-      <span class="badge badge-info">3-Step Workflow</span>
-    </div>
-    <div class="how-it-works-steps">
-      <div class="workflow-step">
-        <span class="step-num">01</span>
-        <div>
-          <h3 class="step-title">Select Pickup &amp; Destination</h3>
-          <p class="step-desc">Choose validated Indian locations via Google Places Autocomplete or switch explicitly to curated Offline Demo Mode corridors.</p>
-        </div>
-      </div>
-      <div class="workflow-step">
-        <span class="step-num">02</span>
-        <div>
-          <h3 class="step-title">Analyze Distinct Road Routes</h3>
-          <p class="step-desc">Geographic feasibility checks and bidirectional polyline similarity filtering isolate genuinely distinct corridors with real km &amp; travel durations.</p>
-        </div>
-      </div>
-      <div class="workflow-step">
-        <span class="step-num">03</span>
-        <div>
-          <h3 class="step-title">Compare, Rank, Simulate &amp; Save</h3>
-          <p class="step-desc">Inspect all 9 provider-vehicle estimates, Cheapest/Fastest/Best Overall recommendations, Dynamic Simulator deltas, and persist valid live runs to SQLite.</p>
-        </div>
+<!-- 9. Research & Mathematical Modelling in Simple Language -->
+<section class="editorial-section editorial-cream" aria-labelledby="simple-model-heading">
+  <div class="model-story-grid">
+    <div class="model-story-copy">
+      <span class="section-eyebrow eyebrow-teal">Built for Clarity &amp; Study</span>
+      <h2 id="simple-model-heading" class="section-heading">How Fare Estimates Are Calculated</h2>
+      <p>
+        Instead of scraping live apps, RideCompare uses a clean mathematical pricing formula built around four everyday parts: a starting flag-fall charge, kilometres along the road route, estimated minutes in motion, and an optional demand multiplier from <strong>1.0x</strong> to <strong>2.0x</strong>.
+      </p>
+      <p>
+        Want to test how congestion or rain affects a batch of saved journeys? Open the Research Lab to run repeatable comparisons and download clean Excel-ready spreadsheets.
+      </p>
+      <div class="research-intro-actions">
+        <a href="{{ url_for('web.research') }}" class="btn-solid-navy">Explore Research Lab</a>
+        <a href="{{ url_for('web.about') }}" class="btn-outline-animated">About RideCompare</a>
       </div>
     </div>
-  </article>
 
-  <article class="panel research-intro-panel">
-    <div class="panel-header">
-      <div>
-        <h2 class="panel-title">Research &amp; Mathematical Modelling</h2>
-        <p class="panel-subtitle">Auditable pricing equations and reproducible exhibition experiments.</p>
+    <div class="model-equation-card">
+      <span class="equation-label">Transparent Fare Formula</span>
+      <div class="equation-pill-row">
+        <div class="eq-pill"><span>Base</span><small>Start fee</small></div>
+        <span class="eq-op">+</span>
+        <div class="eq-pill"><span>Distance</span><small>km &times; rate</small></div>
+        <span class="eq-op">+</span>
+        <div class="eq-pill"><span>Duration</span><small>min &times; rate</small></div>
       </div>
-      <span class="badge badge-accent">Open Science</span>
+      <p class="equation-footnote">
+        Protected by a minimum-fare floor and scaled consistently when you test higher demand. All figures stay clearly labelled in INR as model estimates.
+      </p>
     </div>
-    <p class="research-intro-copy">
-      Every fare displayed by RideCompare is calculated server-side using centralized <code>Decimal</code> tariff coefficients rather than live commercial provider scraping:
-    </p>
-    <div class="formula-box">
-      <code>Final Fare = max(Min Fare, Base + Distance&times;Rate_km + Time&times;Rate_min) &times; Demand + Fixed</code>
+  </div>
+</section>
+
+<!-- 10. Frequently Asked Questions -->
+<section class="editorial-section editorial-white" aria-labelledby="faq-heading">
+  <div class="section-head-centered">
+    <span class="section-eyebrow">Common Questions</span>
+    <h2 id="faq-heading" class="section-heading">Frequently Asked Questions</h2>
+    <p class="section-lead">Everything commuters ask before comparing fares or testing Offline Demo Mode.</p>
+  </div>
+
+  <div class="faq-list">
+    <details class="faq-item" open>
+      <summary>Are the fares shown on RideCompare live prices from Uber, Ola, or Rapido?</summary>
+      <p>No. RideCompare calculates transparent mathematical estimates using configurable tariff assumptions (Uber-inspired, Ola-inspired, and Rapido-inspired models) and real road distances. Actual live app prices can differ based on driver dispatch, tolls, promotions, and instant surge.</p>
+    </details>
+    <details class="faq-item">
+      <summary>Why are Bike or Auto sometimes unavailable on long trips like Delhi &rarr; Agra?</summary>
+      <p>RideCompare includes practical vehicle-eligibility boundaries: Bike trips are limited to intra-city/suburban roads up to 50 km (3 hr) and Auto-rickshaw trips up to 75 km (4 hr), while Cabs support long domestic intercity corridors.</p>
+    </details>
+    <details class="faq-item">
+      <summary>Can I try RideCompare without internet or a Google Maps key?</summary>
+      <p>Yes. Switch to <strong>Offline Demo Mode</strong> to explore five curated Indian corridors (including Delhi CP &rarr; Noida Sector 18 and Delhi &rarr; Agra) using the exact same fare formulas, rankings, and simulator &mdash; without touching your saved live journey history.</p>
+    </details>
+    <details class="faq-item">
+      <summary>Does clicking Run Simulation call Google Maps again?</summary>
+      <p>No. Traffic (Normal, Moderate, Heavy) and Weather (Clear, Rainy) simulations apply transparent duration multipliers directly to the already fetched route distance and time, consuming zero additional Google Maps API calls.</p>
+    </details>
+    <details class="faq-item">
+      <summary>Are my comparisons automatically stored or shared anywhere?</summary>
+      <p>Nothing is saved automatically. Live comparisons are stored in the local SQLite database only when you explicitly click <strong>Save Journey</strong>, and sample Offline Demo runs cannot be written to History, Analytics, or Research records.</p>
+    </details>
+  </div>
+</section>
+
+<!-- 11. Final Call-to-Action Section -->
+<section class="final-cta-band" aria-labelledby="final-cta-heading">
+  <div class="final-cta-content">
+    <span class="final-cta-eyebrow">Ready to Plan Your Next Trip?</span>
+    <h2 id="final-cta-heading">Check Route Fares Before You Tap Book</h2>
+    <p>Compare Bike, Auto, and Cab estimates side by side on your next Indian city or highway journey.</p>
+    <div class="final-cta-actions">
+      <a href="#compare-workspace" class="hero-cta-primary">Start Comparing Fares</a>
+      <a href="{{ url_for('web.history') }}" class="hero-cta-secondary">View Saved Journeys</a>
     </div>
-    <p class="research-intro-copy">
-      Multi-factor Best Overall scoring normalizes Price (<code>62.5%</code> active weight) and Travel Time (<code>37.5%</code> active weight), explicitly excluding unverified driver availability. Visit the Research Lab to run reproducible multi-journey batches and export Excel-ready CSV datasets.
-    </p>
-    <div class="research-intro-actions">
-      <a href="{{ url_for('web.research') }}" class="btn-outline-animated btn-sm">Open Research Lab</a>
-      <a href="{{ url_for('web.about') }}" class="btn-outline-animated btn-sm">Read Full Methodology</a>
-    </div>
-  </article>
+  </div>
 </section>
 {% endblock %}

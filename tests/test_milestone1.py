@@ -68,6 +68,26 @@ class Milestone1TestCase(unittest.TestCase):
                 self.assertIn("styles.css", html)
                 self.assertIn("app.js", html)
 
+    def test_terms_page_and_local_assets_render(self) -> None:
+        resp = self.client.get("/terms")
+        self.assertEqual(resp.status_code, 200)
+        html = resp.get_data(as_text=True)
+        self.assertIn("Terms &amp; Conditions", html)
+        self.assertIn("Model-Based Estimates Only", html)
+        self.assertIn("Offline Demo Mode Sample Data", html)
+        self.assertIn("2026 RideCompare. All rights reserved.", html)
+
+        home_html = self.client.get("/").get_data(as_text=True)
+        self.assertIn("Compare Bike, Auto &amp; Cab Fares Before You Book", home_html)
+        self.assertIn("/terms", home_html)
+        self.assertIn("hero-mobility.webp", home_html)
+        self.assertIn("mode-bike.webp", home_html)
+        self.assertIn("mode-auto.webp", home_html)
+        self.assertIn("mode-cab.webp", home_html)
+
+        about_html = self.client.get("/about").get_data(as_text=True)
+        self.assertIn("about-commuters.webp", about_html)
+
 
 if __name__ == "__main__":
     unittest.main()

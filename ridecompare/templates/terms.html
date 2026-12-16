@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="terms-editorial-shell">
+  <section class="terms-summary-band" aria-label="Key points at a glance">
+    <div>
+      <span class="section-eyebrow eyebrow-teal">Clear &amp; Honest Usage Guide</span>
+      <h2 class="section-heading">Terms, Scope &amp; Data Transparency</h2>
+      <p class="terms-lead">
+        These terms explain what RideCompare provides, what its fare estimates mean, how sample Demo Mode works, and what data stays on your device.
+      </p>
+    </div>
+    <div class="terms-glance-pills">
+      <span class="badge badge-teal">Informational Model Estimates</span>
+      <span class="badge badge-info">No Ride Booking or Payments</span>
+      <span class="badge badge-neutral">Local SQLite Persistence</span>
+    </div>
+  </section>
+
+  <div class="terms-cards-grid">
+    <article class="terms-card">
+      <span class="terms-num">01</span>
+      <h3>Purpose of RideCompare</h3>
+      <p>
+        RideCompare is an educational and analytical mobility comparison web application designed to help commuters and researchers inspect estimated Bike, Auto, and Cab journey costs across real Indian road corridors.
+      </p>
+    </article>
+
+    <article class="terms-card">
+      <span class="terms-num">02</span>
+      <h3>Model-Based Estimates Only</h3>
+      <p>
+        All Uber-inspired, Ola-inspired, and Rapido-inspired fares are calculated mathematically in Indian Rupees (INR) using configurable base, per-kilometre, per-minute, minimum-fare, and demand-multiplier rules. They are <strong>not live commercial provider quotations</strong>, official tariffs, or guaranteed trip prices, and do not include dynamic third-party tolls, waiting fees, or promotions.
+      </p>
+    </article>
+
+    <article class="terms-card">
+      <span class="terms-num">03</span>
+      <h3>No Booking, Payment, or Live Dispatch</h3>
+      <p>
+        RideCompare does not dispatch vehicles, connect to driver fleets, reserve rides, or process payments. Driver arrival, live vehicle availability, and commercial bookings happen solely inside external provider applications.
+      </p>
+    </article>
+
+    <article class="terms-card">
+      <span class="terms-num">04</span>
+      <h3>Mapping, Routing &amp; Simulator Assumptions</h3>
+      <p>
+        In Live Routing mode, place search, coordinates, road routes, and baseline travel times depend on the configured external mapping provider (Google Maps Platform &mdash; Places API New, Routes API, and Maps JavaScript API &mdash; or the Leaflet/OSRM fallback). Traffic (Normal, Moderate, Heavy) and weather (Clear, Rainy) scenario simulations apply illustrative duration multipliers to stored route baselines rather than live weather or congestion feeds.
+      </p>
+    </article>
+
+    <article class="terms-card">
+      <span class="terms-num">05</span>
+      <h3>Offline Demo Mode Sample Data</h3>
+      <p>
+        When you explicitly switch to <strong>Offline Demo Mode</strong>, RideCompare displays five static, curated sample Indian road corridors using local coordinates with zero external Google API requests. Sample demo data is strictly for demonstration and is blocked from entering saved Journey History, Analytics, or Research Lab datasets.
+      </p>
+    </article>
+
+    <article class="terms-card">
+      <span class="terms-num">06</span>
+      <h3>Geographic &amp; Vehicle Eligibility Limits</h3>
+      <p>
+        Road fare comparison supports domestic Indian journeys only; cross-border international journeys and corridors without a valid road connection are rejected. Model eligibility rules restrict Bike comparisons to <code>50 km / 3 hr</code> and Auto comparisons to <code>75 km / 4 hr</code>, while Cab supports valid city and domestic intercity routes.
+      </p>
+    </article>
+
+    <article class="terms-card">
+      <span class="terms-num">07</span>
+      <h3>Data Storage, Deletion &amp; Privacy</h3>
+      <p>
+        RideCompare does not require user accounts or automatically record your searches. Completed live comparisons are stored in the local SQLite database (<code>instance/data/ridecompare.db</code>) only when you explicitly click <strong>Save Journey</strong> or create/run a <strong>Research Lab</strong> experiment. Saved Research Lab experiments can be deleted individually inside the Research Lab, while saved Journey History entries remain stored locally until the database file is managed by the host administrator. No API keys or credentials are stored in SQLite or CSV exports.
+      </p>
+    </article>
+
+    <article class="terms-card">
+      <span class="terms-num">08</span>
+      <h3>Reasonable Use &amp; Limitation of Liability</h3>
+      <p>
+        RideCompare is provided on an &ldquo;as-is&rdquo; educational basis without warranties of continuous uptime, third-party map availability, or exact fare matching. Before booking any real-world trip, please confirm live prices, road conditions, and operator terms directly with your chosen transport provider.
+      </p>
+    </article>
+  </div>
+
+  <section class="terms-footer-note">
+    <p>
+      Questions about how fares are computed or want to explore saved journeys? Visit <a href="{{ url_for('web.about') }}" class="text-link">About RideCompare</a> or return to <a href="{{ url_for('web.home') }}" class="text-link">Compare Rides</a>.
+    </p>
+  </section>
+</div>
+{% endblock %}

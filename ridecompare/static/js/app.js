@@ -3807,7 +3807,7 @@
         const providerDefs = [
           { id: "uber", label: "Uber-inspired", color: "#0f294d" },
           { id: "ola", label: "Ola-inspired", color: "#2563eb" },
-          { id: "rapido", label: "Rapido-inspired", color: "#38bdf8" },
+          { id: "rapido", label: "Rapido-inspired", color: "#0d9488" },
         ];
         const vehCats = base.by_vehicle;
         researchState.charts.baseline = new window.Chart(resBaselineChartCanvas, {
@@ -3857,7 +3857,7 @@
               {
                 label: "Avg Simulated Dur. (min)",
                 data: conds.map((c) => (c.has_data ? c.average_simulated_duration_minutes : null)),
-                backgroundColor: "#0f294d",
+                backgroundColor: "#e05a47",
                 borderRadius: 6,
               },
             ],

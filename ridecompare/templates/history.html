@@ -1,31 +1,32 @@
 {% extends "base.html" %}
 
 {% block content %}
-<div class="history-layout">
-  <section class="panel panel-accent-navy" aria-labelledby="history-page-heading">
-    <div class="panel-header">
+<div class="history-layout history-timeline-shell">
+  <section class="history-main-stage" aria-labelledby="history-page-heading">
+    <div class="history-stage-header">
       <div>
-        <h2 id="history-page-heading" class="panel-title">Saved Journey Records</h2>
-        <p class="panel-subtitle">Completed SQLite comparisons, baseline provider estimates, recommendations, and associated simulation scenarios.</p>
+        <span class="section-eyebrow eyebrow-teal">Trip Archive</span>
+        <h2 id="history-page-heading" class="section-heading">Your Saved Journey Timeline</h2>
+        <p class="panel-subtitle">Review completed route comparisons, fare breakdowns, and traffic scenarios you chose to save.</p>
       </div>
       <div class="comparison-header-actions">
-        <span id="history-count-badge" class="badge badge-info">0 Saved</span>
-        <button id="history-refresh-btn" type="button" class="btn-outline-animated btn-sm">Refresh</button>
+        <span id="history-count-badge" class="badge badge-teal">0 Saved</span>
+        <button id="history-refresh-btn" type="button" class="btn-outline-animated btn-sm">Refresh List</button>
       </div>
     </div>
 
     <div class="history-toolbar history-toolbar-card">
       <div class="history-search-wrap">
-        <label for="history-search-input" class="field-label">Search Saved Journeys</label>
+        <label for="history-search-input" class="field-label">Search Places or Route Names</label>
         <input
           id="history-search-input"
           type="search"
           class="text-input history-search-input"
-          placeholder="Search pickup, destination, or route name..."
+          placeholder="Search pickup, destination, or highway name..."
         >
       </div>
       <div class="history-filter-wrap">
-        <label for="history-vehicle-filter" class="field-label">Vehicle Filter</label>
+        <label for="history-vehicle-filter" class="field-label">Filter by Ride Type</label>
         <select id="history-vehicle-filter" class="text-input sim-select">
           <option value="">All Vehicles</option>
           {% for vehicle in vehicles %}
@@ -39,23 +40,31 @@
 
     <div id="history-loading" class="loading-inline" hidden>
       <span class="input-spinner" aria-hidden="true"></span>
-      <span>Loading saved journeys...</span>
+      <span>Loading your saved journeys...</span>
     </div>
 
-    <div id="history-empty-state" class="empty-state-panel" hidden>
-      <h3>No Stored Journeys Yet</h3>
-      <p>Complete a ride comparison and click <strong>Save Journey</strong> on the Compare Rides page to store it in SQLite.</p>
-      <a href="{{ url_for('web.home') }}" class="btn-outline-animated">Go to Compare Rides</a>
+    <div id="history-empty-state" class="empty-state-panel empty-state-illustrated" hidden>
+      <img
+        src="{{ url_for('static', filename='images/history-empty.svg') }}"
+        alt="Illustrated trip timeline notebook waiting for saved journeys"
+        class="empty-illustration-img"
+        width="220"
+        height="140"
+      >
+      <h3>No Saved Journeys Yet</h3>
+      <p>Compare a live route on the home estimator and click <strong>Save Journey</strong> to keep a snapshot of the fares, recommendations, and weather or traffic checks here.</p>
+      <a href="{{ url_for('web.home') }}#compare-workspace" class="btn-solid-navy">Compare Your First Route</a>
     </div>
 
-    <div id="history-list" class="history-list"></div>
+    <div id="history-list" class="history-list history-timeline-feed"></div>
   </section>
 
-  <section id="history-detail-panel" class="panel panel-accent-blue" aria-labelledby="history-detail-heading" hidden>
-    <div class="panel-header">
+  <section id="history-detail-panel" class="panel history-detail-drawer" aria-labelledby="history-detail-heading" hidden>
+    <div class="panel-header history-detail-top">
       <div>
+        <span class="section-eyebrow">Trip Snapshot</span>
         <h2 id="history-detail-heading" class="panel-title">Saved Journey Details</h2>
-        <p id="history-detail-subtitle" class="panel-subtitle">Stored baseline comparison and associated scenarios.</p>
+        <p id="history-detail-subtitle" class="panel-subtitle">Full cost breakdown, recommendations, and saved traffic scenarios.</p>
       </div>
       <button id="history-detail-close-btn" type="button" class="btn-outline-animated btn-sm">Close</button>
     </div>

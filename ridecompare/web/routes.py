@@ -97,3 +97,12 @@ def about():
         "about.html",
         **_base_context("about", "About RideCompare"),
     )
+
+
+@web_bp.get("/terms")
+def terms():
+    """Render the Terms & Conditions page."""
+    return render_template(
+        "terms.html",
+        **_base_context("terms", "Terms & Conditions"),
+    )

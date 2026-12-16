@@ -6,42 +6,61 @@
 
 {% block content %}
 <div id="research-lab-root" class="research-layout">
+  <!-- Plain-Language Research Lab Intro -->
+  <section class="research-welcome-band" aria-label="Introduction to Research Lab">
+    <div class="research-welcome-copy">
+      <span class="section-eyebrow eyebrow-teal">Zero Extra Map Quota</span>
+      <h2 class="section-heading">What Can You Test in the Research Lab?</h2>
+      <p>
+        Pick trips you already saved and compare how Bike, Auto, and Cab fare models behave under clear skies versus heavy rain or peak congestion. Every experiment uses your stored route distance and travel time so you can repeat tests cleanly and download Excel-ready CSV summaries.
+      </p>
+    </div>
+    <div class="research-welcome-media">
+      <img
+        src="{{ url_for('static', filename='images/research-lab-banner.svg') }}"
+        alt="Illustration of repeatable comparison bars across fare and delay experiments"
+        width="220"
+        height="140"
+      >
+    </div>
+  </section>
+
   <!-- 1. Research Overview -->
   <section id="res-overview-panel" class="panel panel-accent-navy" aria-labelledby="res-overview-heading">
     <div class="panel-header">
       <div>
-        <h2 id="res-overview-heading" class="panel-title">1. Research Overview</h2>
-        <p class="panel-subtitle">Reproducible multi-journey experiments using saved SQLite route data, transparent fare models, and CSV dataset export.</p>
+        <h2 id="res-overview-heading" class="panel-title">1. Experiment Summary</h2>
+        <p class="panel-subtitle">Live counts across saved experiments, route snapshots, and baseline vs. simulated duration metrics.</p>
       </div>
       <div class="comparison-header-actions">
-        <span class="badge badge-info">Zero Extra Maps Quota</span>
+        <span class="badge badge-teal">Offline SQLite Snapshots</span>
         <button id="res-refresh-all-btn" type="button" class="btn-outline-animated btn-sm">Refresh Lab</button>
       </div>
     </div>
 
     <div class="fare-disclaimer-box" role="note">
-      <strong>Research Integrity Notice:</strong> Saved route distances and baseline travel durations come from prior stored Google Routes snapshots. All Uber-inspired, Ola-inspired, and Rapido-inspired fares are mathematical model estimates, and traffic/weather effects are illustrative simulation assumptions — never live commercial quotations or verified dispatch availability. Baseline and simulated groups are stored and analyzed strictly separately.
+      <strong>Integrity Notice:</strong> Baseline and simulated experiments are analyzed strictly separately. All fares remain mathematical model estimates, and traffic/weather multipliers are illustrative assumptions rather than live dispatch data.
     </div>
 
     <div id="res-overview-feedback" class="alert-box" role="status" aria-live="polite" hidden></div>
 
-    <div class="kpi-grid">
-      <div class="kpi-card">
+    <div class="kpi-grid kpi-grid-vivid">
+      <div class="kpi-card kpi-card-blue">
         <span class="kpi-label">Saved Experiments</span>
         <strong id="res-kpi-experiments" class="kpi-value">0</strong>
         <span id="res-kpi-experiments-meta" class="kpi-meta">0 baseline &middot; 0 simulated completed</span>
       </div>
-      <div class="kpi-card">
+      <div class="kpi-card kpi-card-teal">
         <span class="kpi-label">Recorded Observations</span>
         <strong id="res-kpi-observations" class="kpi-value">0</strong>
         <span id="res-kpi-observations-meta" class="kpi-meta">0 baseline &middot; 0 simulated rows</span>
       </div>
-      <div class="kpi-card">
+      <div class="kpi-card kpi-card-amber">
         <span class="kpi-label">Distinct Journeys Tested</span>
         <strong id="res-kpi-journeys" class="kpi-value">0</strong>
         <span class="kpi-meta">Evaluated from SQLite snapshots</span>
       </div>
-      <div class="kpi-card">
+      <div class="kpi-card kpi-card-coral">
         <span class="kpi-label">Baseline vs Simulated Avg. Duration</span>
         <strong id="res-kpi-duration" class="kpi-value">--</strong>
         <span id="res-kpi-duration-meta" class="kpi-meta">Awaiting completed experiments</span>

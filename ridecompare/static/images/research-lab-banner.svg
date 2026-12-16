@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 140" fill="none" role="img" aria-label="Structured experiment comparison chart illustration">
+  <rect width="220" height="140" rx="20" fill="#EFF6FF"/>
+  <rect x="24" y="24" width="172" height="92" rx="14" fill="#FFFFFF" stroke="#BFDBFE" stroke-width="1.5"/>
+  <rect x="46" y="74" width="20" height="28" rx="5" fill="#0D9488"/>
+  <rect x="78" y="56" width="20" height="46" rx="5" fill="#2563EB"/>
+  <rect x="110" y="64" width="20" height="38" rx="5" fill="#102A4C"/>
+  <rect x="142" y="42" width="20" height="60" rx="5" fill="#E05A47"/>
+  <path d="M40 46L82 36L118 42L166 28" stroke="#D97706" stroke-width="2.5" stroke-linecap="round"/>
+</svg>

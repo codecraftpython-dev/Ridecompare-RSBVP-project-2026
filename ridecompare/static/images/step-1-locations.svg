@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 180" fill="none" role="img" aria-label="Choose pickup and destination illustration">
+  <rect width="280" height="180" rx="18" fill="#F6F4EF"/>
+  <path d="M24 140C72 134 94 64 142 64C190 64 208 112 256 96" stroke="#CBD5E1" stroke-width="10" stroke-linecap="round"/>
+  <path d="M24 140C72 134 94 64 142 64C190 64 208 112 256 96" stroke="#2563EB" stroke-width="4" stroke-linecap="round" stroke-dasharray="8 8"/>
+  <rect x="34" y="24" width="212" height="58" rx="12" fill="#FFFFFF" stroke="#E4DED3" stroke-width="1.5"/>
+  <circle cx="54" cy="44" r="6" fill="#0D9488"/>
+  <rect x="68" y="39" width="112" height="10" rx="5" fill="#102A4C"/>
+  <circle cx="54" cy="64" r="6" fill="#E05A47"/>
+  <rect x="68" y="59" width="144" height="10" rx="5" fill="#94A3B8"/>
+  <circle cx="62" cy="126" r="14" fill="#0D9488"/>
+  <circle cx="62" cy="126" r="5" fill="#FFFFFF"/>
+  <circle cx="218" cy="108" r="15" fill="#E05A47"/>
+  <circle cx="218" cy="108" r="5" fill="#FFFFFF"/>
+  <rect x="108" y="138" width="64" height="22" rx="11" fill="#EFF6FF" stroke="#BFDBFE"/>
+  <rect x="120" y="146" width="40" height="6" rx="3" fill="#2563EB"/>
+</svg>

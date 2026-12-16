@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 88" fill="none" role="img" aria-label="Shortest travel time icon">
+  <rect width="120" height="88" rx="16" fill="#EFF6FF"/>
+  <circle cx="52" cy="46" r="24" fill="#FFFFFF" stroke="#BFDBFE" stroke-width="2.5"/>
+  <path d="M52 33V46L61 52" stroke="#2563EB" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M45 18H59" stroke="#102A4C" stroke-width="3" stroke-linecap="round"/>
+  <path d="M84 36H98M88 46H104M84 56H96" stroke="#38BDF8" stroke-width="3" stroke-linecap="round"/>
+</svg>

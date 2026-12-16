@@ -5,63 +5,70 @@
 {% endblock %}
 
 {% block content %}
-<section id="analytics-dashboard-panel" class="panel panel-accent-navy" aria-labelledby="analytics-heading">
-  <div class="panel-header">
+<div id="analytics-dashboard-panel" class="analytics-stage" aria-labelledby="analytics-heading">
+  <div class="analytics-stage-header">
     <div>
-      <h2 id="analytics-heading" class="panel-title">Saved Journey Analytics</h2>
-      <p class="panel-subtitle">Aggregated metrics computed strictly from saved baseline SQLite journey records (offline Chart.js powered).</p>
+      <span class="section-eyebrow">Trip Insights</span>
+      <h2 id="analytics-heading" class="section-heading">Your Saved Journey Trends &amp; Fare Averages</h2>
+      <p class="panel-subtitle">Visual patterns calculated strictly from trips you saved, keeping baseline estimates and scenario tests cleanly separated.</p>
     </div>
-      <div class="comparison-header-actions">
-        <span class="badge badge-accent">Model-Based Estimates</span>
-        <button id="analytics-refresh-btn" type="button" class="btn-outline-animated btn-sm">Refresh</button>
-      </div>
-  </div>
-
-  <div class="fare-disclaimer-box" role="note">
-    All provider fares and potential savings shown below are calculated from saved model-based estimates, not commercial provider quotations. Baseline and simulated scenario records are strictly separated.
+    <div class="comparison-header-actions">
+      <span class="badge badge-teal">Baseline Model Data</span>
+      <button id="analytics-refresh-btn" type="button" class="btn-outline-animated btn-sm">Refresh Insights</button>
+    </div>
   </div>
 
   <div id="analytics-feedback" class="alert-box" role="status" aria-live="polite" hidden></div>
 
   <div id="analytics-loading" class="loading-inline" hidden>
     <span class="input-spinner" aria-hidden="true"></span>
-    <span>Aggregating saved SQLite analytics...</span>
+    <span>Summarizing your saved journeys...</span>
   </div>
 
-  <div class="kpi-grid">
-    <div class="kpi-card">
-      <span class="kpi-label">Total Saved Journeys</span>
+  <div class="kpi-grid kpi-grid-vivid">
+    <div class="kpi-card kpi-card-blue">
+      <span class="kpi-label">Saved Journeys</span>
       <strong id="kpi-total-journeys" class="kpi-value">0</strong>
-      <span id="kpi-scenarios-meta" class="kpi-meta">0 associated scenarios</span>
+      <span id="kpi-scenarios-meta" class="kpi-meta">0 scenario simulations attached</span>
     </div>
-    <div class="kpi-card">
-      <span class="kpi-label">Avg. Distance / Duration</span>
+    <div class="kpi-card kpi-card-teal">
+      <span class="kpi-label">Typical Trip Distance</span>
       <strong id="kpi-avg-distance" class="kpi-value">-- km</strong>
-      <span id="kpi-avg-duration" class="kpi-meta">-- baseline avg.</span>
+      <span id="kpi-avg-duration" class="kpi-meta">-- avg. travel time</span>
     </div>
-    <div class="kpi-card">
-      <span class="kpi-label">Avg. Potential Savings</span>
-      <strong id="kpi-avg-savings" class="kpi-value text-accent">--</strong>
-      <span id="kpi-total-savings" class="kpi-meta">Across comparable provider estimates</span>
+    <div class="kpi-card kpi-card-amber">
+      <span class="kpi-label">Avg. Fare Spread Saved</span>
+      <strong id="kpi-avg-savings" class="kpi-value">--</strong>
+      <span id="kpi-total-savings" class="kpi-meta">Across comparable model estimates</span>
     </div>
-    <div class="kpi-card">
-      <span class="kpi-label">Top Vehicle Category</span>
+    <div class="kpi-card kpi-card-coral">
+      <span class="kpi-label">Most Compared Ride</span>
       <strong id="kpi-top-vehicle" class="kpi-value">--</strong>
-      <span class="kpi-meta">Most saved Bike / Auto / Cab</span>
+      <span class="kpi-meta">Leading Bike, Auto, or Cab choice</span>
     </div>
   </div>
 
-  <div id="analytics-empty-state" class="empty-state-panel" hidden>
+  <div id="analytics-empty-state" class="empty-state-panel empty-state-illustrated" hidden>
+    <img
+      src="{{ url_for('static', filename='images/research-lab-banner.svg') }}"
+      alt="Illustrated analytics bars waiting for saved trip comparisons"
+      class="empty-illustration-img"
+      width="220"
+      height="140"
+    >
     <h3>No Saved Journeys for Analytics Yet</h3>
-    <p>Save one or more comparisons from the Compare Rides page to populate provider fare averages, vehicle distributions, and journey trends. RideCompare never generates synthetic sample data.</p>
-    <a href="{{ url_for('web.home') }}" class="btn-outline-animated">Go to Compare Rides</a>
+    <p>Save one or more comparisons from the Compare Rides workspace to unlock provider fare averages, vehicle shares, and trip distance trends. We never populate charts with fake sample numbers.</p>
+    <a href="{{ url_for('web.home') }}#compare-workspace" class="btn-solid-navy">Go to Compare Rides</a>
   </div>
 
-  <div id="analytics-charts-grid" class="analytics-charts-grid" hidden>
-    <article class="chart-card">
+  <div id="analytics-charts-grid" class="analytics-charts-grid analytics-charts-prominent" hidden>
+    <article class="chart-card chart-card-featured">
       <div class="chart-card-head">
-        <h3 class="subpanel-title">Provider Average Estimated Fares by Vehicle Category (INR)</h3>
-        <p class="muted-text">Mean baseline estimates grouped separately for Bike, Auto, and Cab — never combined across vehicle types.</p>
+        <div>
+          <h3 class="subpanel-title">Average Estimated Fare by Vehicle Type (INR)</h3>
+          <p class="muted-text">Bike, Auto, and Cab estimates stay grouped separately for fair apples-to-apples comparison.</p>
+        </div>
+        <span class="badge badge-info">Category Split</span>
       </div>
       <div class="chart-canvas-wrap">
         <canvas id="provider-averages-chart" aria-label="Provider-wise average estimated fares grouped by vehicle category"></canvas>
@@ -69,20 +76,26 @@
       <div id="provider-category-status" class="analytics-category-status" aria-live="polite"></div>
     </article>
 
-    <article class="chart-card">
+    <article class="chart-card chart-card-featured">
       <div class="chart-card-head">
-        <h3 class="subpanel-title">Vehicle Category Usage Distribution</h3>
-        <p class="muted-text">Breakdown of saved baseline journeys by selected vehicle category.</p>
+        <div>
+          <h3 class="subpanel-title">Vehicle Category Share</h3>
+          <p class="muted-text">How often Bike, Auto, and Cab appear across your saved journeys.</p>
+        </div>
+        <span class="badge badge-teal">Ride Mix</span>
       </div>
       <div class="chart-canvas-wrap">
         <canvas id="vehicle-distribution-chart" aria-label="Vehicle category distribution chart"></canvas>
       </div>
     </article>
 
-    <article class="chart-card chart-card-wide">
+    <article class="chart-card chart-card-featured chart-card-wide">
       <div class="chart-card-head">
-        <h3 class="subpanel-title">Saved Journey Trends Over Time</h3>
-        <p class="muted-text">Daily saved baseline journey count and average route distance (km).</p>
+        <div>
+          <h3 class="subpanel-title">Saved Journey Activity Over Time</h3>
+          <p class="muted-text">Daily saved trip count paired with average corridor distance in kilometres.</p>
+        </div>
+        <span class="badge badge-neutral">Daily Trend</span>
       </div>
       <div class="chart-canvas-wrap chart-canvas-wrap-wide">
         <canvas id="journey-trends-chart" aria-label="Saved journey trends over time chart"></canvas>
@@ -90,5 +103,9 @@
       <p id="trends-single-date-note" class="analytics-chart-note" hidden></p>
     </article>
   </div>
-</section>
+
+  <div class="fare-disclaimer-box analytics-footnote-box" role="note">
+    All averages and fare spread estimates shown above reflect saved mathematical model outputs rather than live Uber, Ola, or Rapido quotes.
+  </div>
+</div>
 {% endblock %}

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 140" fill="none" role="img" aria-label="Saved trip logbook waiting for comparisons illustration">
+  <rect width="220" height="140" rx="20" fill="#F6F4EF"/>
+  <rect x="42" y="22" width="136" height="96" rx="14" fill="#FFFFFF" stroke="#E4DED3" stroke-width="1.5"/>
+  <path d="M68 92C88 86 96 52 122 52C144 52 150 74 166 72" stroke="#2563EB" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="5 5"/>
+  <circle cx="68" cy="92" r="8" fill="#0D9488"/>
+  <circle cx="68" cy="92" r="3" fill="#FFFFFF"/>
+  <circle cx="166" cy="72" r="8" fill="#E05A47"/>
+  <circle cx="166" cy="72" r="3" fill="#FFFFFF"/>
+  <rect x="64" y="34" width="54" height="8" rx="4" fill="#102A4C"/>
+  <rect x="64" y="102" width="92" height="6" rx="3" fill="#CBD5E1"/>
+</svg>

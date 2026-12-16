@@ -1,90 +1,116 @@
 {% extends "base.html" %}
 
 {% block content %}
-<div class="about-saas-stack">
-  <section class="panel panel-accent-navy">
-    <div class="panel-header">
-      <div>
-        <h2 class="panel-title">Platform Architecture &amp; Objectives</h2>
-        <p class="panel-subtitle">KVS / RSBVP Science Exhibition Software &amp; Mathematical Mobility Modelling Project</p>
+<div class="about-editorial-stack">
+  <!-- Main Story Hero: Everyday Commuter Focus -->
+  <section class="about-story-band">
+    <div class="about-story-copy">
+      <span class="section-eyebrow eyebrow-teal">Why RideCompare Exists</span>
+      <h2 class="section-heading">Making Everyday Ride Costs Easy to Understand</h2>
+      <p>
+        Before booking a two-wheeler, auto-rickshaw, or cab, commuters often wonder why a fare feels higher than expected &mdash; is it the longer route, heavier traffic time, or peak-hour demand?
+      </p>
+      <p>
+        RideCompare solves that curiosity in one calm workspace. Instead of guessing or jumping across apps, you pick two places on a real road map and immediately see clear, itemized INR estimates for Bike, Auto, and Cab models side by side.
+      </p>
+      <div class="about-story-actions">
+        <a href="{{ url_for('web.home') }}#compare-workspace" class="btn-solid-navy">Try the Fare Comparator</a>
+        <a href="{{ url_for('web.terms') }}" class="btn-outline-animated">Read Terms &amp; Transparency</a>
       </div>
-      <span class="badge badge-accent">Academic &amp; Open Research</span>
     </div>
 
-    <div class="about-pillars-grid">
-      <article class="about-pillar-card">
-        <span class="badge badge-info">01 · Road Routing</span>
-        <h3>Real Geographical Geometry</h3>
-        <p>Integrates Google Places API (New) and Routes API with bidirectional 40 m / 90% overlap deduplication so compared corridors reflect genuine road alternatives rather than straight-line distance approximations.</p>
-      </article>
-      <article class="about-pillar-card">
-        <span class="badge badge-info">02 · Pricing Engine</span>
-        <h3>Transparent Fare Equations</h3>
-        <p>Evaluates nine deterministic Uber-inspired, Ola-inspired, and Rapido-inspired models across Bike, Auto, and Cab categories in INR using centralized <code>Decimal</code> currency precision.</p>
-      </article>
-      <article class="about-pillar-card">
-        <span class="badge badge-info">03 · Offline Exhibition Demo</span>
-        <h3>Zero-Quota Sample Corridors</h3>
-        <p>Provides explicit user-triggered Offline Demo Mode across five curated Indian corridors (Delhi CP &rarr; Noida Sector 18, Delhi &rarr; Agra, Delhi &rarr; Jaipur, Mumbai &rarr; Pune, Lucknow &rarr; Kanpur) isolated from live SQLite records.</p>
-      </article>
+    <div class="about-story-media">
+      <img
+        src="{{ url_for('static', filename='images/about-commuters.webp') }}"
+        alt="Two Indian commuters outside a sunlit metro station checking a route map together on a smartphone"
+        class="about-editorial-img"
+        width="960"
+        height="640"
+      >
+      <p class="about-photo-caption">Designed around how everyday Indian commuters compare time, distance, and comfort before riding.</p>
     </div>
   </section>
 
-  <div class="about-grid">
-    <section class="panel panel-accent-blue">
-      <div class="panel-header">
-        <div>
-          <h2 class="panel-title">Mathematical Fare &amp; Ranking Model</h2>
-          <p class="panel-subtitle">Auditable server-side equations</p>
-        </div>
-        <span class="badge badge-neutral">Decimal Precision</span>
+  <!-- 3 Accessible Explanatory Cards -->
+  <section class="about-three-pillars" aria-label="How RideCompare helps">
+    <article class="about-friendly-card card-accent-blue">
+      <span class="badge badge-info">01 &middot; Practical Clarity</span>
+      <h3>What Problem It Solves</h3>
+      <p>Single price totals rarely tell you whether a trip is costly because of distance or slow travel time. RideCompare splits every estimate into base fee, distance charge, time charge, minimum fare floor, and demand multiplier.</p>
+    </article>
+
+    <article class="about-friendly-card card-accent-teal">
+      <span class="badge badge-teal">02 &middot; Real Routes</span>
+      <h3>How Comparison Works</h3>
+      <p>Live road paths come from configured mapping services, filtering out near-duplicate paths so alternatives show genuinely different corridors. From there, transparent server-side rules rank Cheapest, Fastest, and Best Overall options.</p>
+    </article>
+
+    <article class="about-friendly-card card-accent-amber">
+      <span class="badge badge-accent">03 &middot; Educational Modelling</span>
+      <h3>Why Mathematical Modelling?</h3>
+      <p>Built as an open science and software engineering project, RideCompare demonstrates how urban transport economics can be modelled reproducibly without scraping commercial apps or inventing live driver data.</p>
+    </article>
+  </section>
+
+  <!-- What RideCompare Is NOT (Simple Consumer Disclosure) -->
+  <section class="editorial-section editorial-cream about-honesty-band" aria-labelledby="honesty-heading">
+    <div class="about-honesty-grid">
+      <div>
+        <span class="section-eyebrow eyebrow-coral">Honest Boundaries</span>
+        <h2 id="honesty-heading" class="section-heading">Built for Transparent Estimation, Never Booking</h2>
+        <p class="about-honesty-lead">
+          RideCompare is an educational comparator and scenario simulator. We keep clear guardrails around what the tool shows so users never mistake illustrative math for live provider dispatch.
+        </p>
       </div>
+      <ul class="about-honesty-list">
+        <li><strong>Model Estimates Only:</strong> Uber-inspired, Ola-inspired, and Rapido-inspired fares reflect configurable INR coefficients, not commercial quotes.</li>
+        <li><strong>Offline Demo Ready:</strong> Five built-in sample corridors run with zero internet or API usage and stay separate from your saved live trips.</li>
+        <li><strong>Sensible Vehicle Bounds:</strong> Bike estimates cover up to 50 km (3 hr) and Auto up to 75 km (4 hr); long highway trips highlight Cab models only.</li>
+      </ul>
+    </div>
+  </section>
 
-      <div class="prose-block">
-        <h3>1. Component Fare Calculation</h3>
-        <p>For route distance <code>D</code> (km), baseline or simulated duration <code>T</code> (minutes), and configurable demand multiplier <code>M</code> in <code>[1.0, 2.0]</code>:</p>
-        <div class="formula-box">
-          <code>Raw Fare = Base + (D &times; Rate_km) + (T &times; Rate_min)</code><br>
-          <code>Fare Before Demand = max(Minimum Fare, Raw Fare)</code><br>
-          <code>Final Estimated Fare = (Fare Before Demand &times; M) + Fixed Charges</code>
-        </div>
-
-        <h3>2. Multi-Factor Best Overall Score</h3>
-        <p>Normalized candidate scoring (lower score is better) combines min-max normalized price <code>P</code> and travel duration <code>T</code>:</p>
-        <div class="formula-box">
-          <code>Full Specification: Score = 0.50P + 0.30T + 0.20C</code><br>
-          <code>Active Score (C unavailable): (0.50P + 0.30T) / 0.80 &rarr; 62.5% Price &middot; 37.5% Time</code>
-        </div>
-        <p>Because verified live operator availability (<code>C</code>) is unavailable, <code>C</code> is excluded rather than fabricated and active weights renormalize cleanly over <code>0.80</code>.</p>
+  <!-- Secondary Technical Reference (Collapsed by Default) -->
+  <details class="about-tech-details">
+    <summary class="about-tech-summary">
+      <div>
+        <strong>Technical Reference &amp; Modelling Parameters</strong>
+        <span>Optional architecture details, exact formula weights, and SQLite persistence notes</span>
       </div>
-    </section>
-
-    <section class="panel panel-accent-navy">
-      <div class="panel-header">
-        <div>
-          <h2 class="panel-title">Data Policy, Feasibility &amp; Limitations</h2>
-          <p class="panel-subtitle">Scientific transparency and ethical engineering</p>
+      <span class="badge badge-neutral">Secondary Details</span>
+    </summary>
+    <div class="about-grid about-tech-body">
+      <section class="panel panel-accent-blue">
+        <div class="panel-header">
+          <div>
+            <h3 class="panel-title">Fare &amp; Multi-Factor Equations</h3>
+            <p class="panel-subtitle">Auditable server-side <code>Decimal</code> calculation rules</p>
+          </div>
         </div>
-        <span class="badge badge-warning">No Live Provider Scraping</span>
-      </div>
+        <div class="prose-block">
+          <div class="formula-box">
+            <code>Raw Fare = Base + (D &times; Rate_km) + (T &times; Rate_min)</code><br>
+            <code>Final Estimated Fare = max(Min Fare, Raw Fare) &times; Demand + Fixed</code>
+          </div>
+          <p>Best Overall ranking normalizes Price (<code>62.5%</code>) and Travel Time (<code>37.5%</code>), excluding unverified live driver availability (<code>C</code>) rather than fabricating availability values.</p>
+        </div>
+      </section>
 
-      <div class="prose-block">
-        <h3>3. Vehicle &amp; Geographic Boundaries</h3>
-        <ul>
-          <li><strong>Domestic Coverage:</strong> Cross-border international routes are rejected; road comparison requires valid domestic origin and destination coordinates.</li>
-          <li><strong>Category Bounds:</strong> Model rules permit <strong>Bike</strong> up to <code>50 km / 3 hr</code>, <strong>Auto</strong> up to <code>75 km / 4 hr</code>, and <strong>Cab</strong> across all valid domestic city and intercity road corridors.</li>
-        </ul>
-
-        <h3>4. Data Sources &amp; Persistence Isolation</h3>
-        <ul>
-          <li><strong>Live Mode:</strong> Google Maps Platform (Places API New, Routes API, Maps JS API) with Leaflet/OSM fallback when configured.</li>
-          <li><strong>Offline Analytics &amp; Research Lab:</strong> Powered by local SQLite persistence (<code>journeys</code>, <code>research_experiments</code>), locally hosted Chart.js, and UTF-8 BOM CSV export with formula-injection neutralization.</li>
-        </ul>
-
-        <h3>5. Estimation &amp; Simulation Limitations</h3>
-        <p>RideCompare never scrapes Uber, Ola, or Rapido applications, never fabricates live routes during outages, and does not claim real-time driver availability, tolls, dynamic surge feeds, or official market tariffs.</p>
-      </div>
-    </section>
-  </div>
+      <section class="panel panel-accent-navy">
+        <div class="panel-header">
+          <div>
+            <h3 class="panel-title">Routing, Storage &amp; Exports</h3>
+            <p class="panel-subtitle">Platform implementation overview</p>
+          </div>
+        </div>
+        <div class="prose-block">
+          <ul>
+            <li><strong>Route Deduplication:</strong> Bidirectional geometric comparison using a <code>40 m</code> corridor tolerance and <code>90%</code> overlap threshold.</li>
+            <li><strong>Local SQLite Storage:</strong> Explicit saved journeys and Research Lab runs persist locally in <code>instance/data/ridecompare.db</code> with UTF-8 BOM CSV export support.</li>
+          </ul>
+        </div>
+      </section>
+    </div>
+  </details>
 </div>
 {% endblock %}
