@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 import re
+import time
 from typing import Any
 import requests
 
 from ridecompare.services.cache import TTLCache
+from ridecompare.services.feasibility_service import extract_place_country
 from ridecompare.services.geo_validation import CoordinateValidationError, validate_coordinates
 
 _VALID_PLACE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{4,256}$")
+_VALID_SESSION_TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{8,128}$")
 _GENERIC_PLACE_TYPES = {"point_of_interest", "establishment", "geocode", "political"}
 
 
@@ -23,6 +26,30 @@ class LocationTimeoutError(TimeoutError):
 
 class LocationProviderError(RuntimeError):
     """Raised when the upstream geocoding provider returns an error or invalid payload."""
+
+    http_status: int = 502
+    error_type: str = "provider_error"
+
+
+class LocationRateLimitError(LocationProviderError):
+    """Raised when Google Places / Nominatim rate limits or transient QPS limits trigger."""
+
+    http_status: int = 429
+    error_type: str = "rate_limit"
+
+
+class LocationQuotaError(LocationProviderError):
+    """Raised when upstream billing or project quota prevents location lookup."""
+
+    http_status: int = 503
+    error_type: str = "quota_error"
+
+
+class LocationAuthError(LocationProviderError):
+    """Raised when Google Places API key / API enablement authorization fails."""
+
+    http_status: int = 502
+    error_type: str = "auth_error"
 
 
 class LocationService:
@@ -39,6 +66,7 @@ class LocationService:
         cache_ttl_seconds: int = 300,
         max_results: int = 6,
         session: requests.Session | None = None,
+        rate_limit_backoff_seconds: float = 0.35,
     ) -> None:
         self.provider = (provider or "nominatim").strip().lower()
         self.base_url = base_url.rstrip("/")
@@ -47,6 +75,7 @@ class LocationService:
         self.user_agent = (user_agent or "").strip() or "RideCompare-RSBVP/1.0"
         self.timeout_seconds = float(timeout_seconds)
         self.max_results = max(1, min(int(max_results), 10))
+        self.rate_limit_backoff_seconds = max(0.0, float(rate_limit_backoff_seconds))
         self._cache = TTLCache(ttl_seconds=cache_ttl_seconds, max_size=256)
         self._session = session or requests.Session()
 
@@ -82,9 +111,26 @@ class LocationService:
         self._cache.set(cache_key, results)
         return results
 
-    def autocomplete(self, query: str, limit: int | None = None) -> list[dict[str, Any]]:
+    @staticmethod
+    def _validate_session_token(session_token: str | None) -> str | None:
+        if session_token is None:
+            return None
+        cleaned = str(session_token).strip()
+        if not cleaned:
+            return None
+        if not _VALID_SESSION_TOKEN_RE.match(cleaned):
+            raise LocationValidationError("Invalid 'session_token' format.")
+        return cleaned
+
+    def autocomplete(
+        self,
+        query: str,
+        limit: int | None = None,
+        session_token: str | None = None,
+    ) -> list[dict[str, Any]]:
         """Return type-ahead location suggestions (coordinates resolved on selection if needed)."""
         cleaned = self._validate_query(query)
+        cleaned_token = self._validate_session_token(session_token)
         effective_limit = self.max_results if limit is None else max(1, min(int(limit), 10))
         cache_key = f"autocomplete:{self.provider}:{cleaned.lower()}:{effective_limit}"
         cached = self._cache.get(cache_key)
@@ -92,7 +138,9 @@ class LocationService:
             return cached
 
         if self._is_google():
-            results = self._autocomplete_google_places(cleaned, effective_limit)
+            results = self._autocomplete_google_places(
+                cleaned, effective_limit, session_token=cleaned_token
+            )
         elif self.provider == "nominatim":
             results = self._search_nominatim(cleaned, effective_limit)
         else:
@@ -101,13 +149,18 @@ class LocationService:
         self._cache.set(cache_key, results)
         return results
 
-    def get_place_details(self, place_id: str) -> dict[str, Any]:
+    def get_place_details(
+        self,
+        place_id: str,
+        session_token: str | None = None,
+    ) -> dict[str, Any]:
         """Resolve a Google Place ID to validated coordinates and formatted display name."""
         cleaned_id = (place_id or "").strip()
         if not cleaned_id:
             raise LocationValidationError("Parameter 'place_id' cannot be empty.")
         if not _VALID_PLACE_ID_RE.match(cleaned_id):
             raise LocationValidationError("Invalid 'place_id' format.")
+        cleaned_token = self._validate_session_token(session_token)
         if not self._is_google():
             raise LocationProviderError("Place details lookup requires Google Places provider.")
 
@@ -120,13 +173,18 @@ class LocationService:
         url = f"{self.google_base_url}/v1/places/{cleaned_id}"
         headers = {
             "X-Goog-Api-Key": self.google_api_key,
-            "X-Goog-FieldMask": "id,displayName,formattedAddress,location,primaryType,types",
+            "X-Goog-FieldMask": (
+                "id,displayName,formattedAddress,location,primaryType,types,addressComponents"
+            ),
             "Accept": "application/json",
         }
+        req_params: dict[str, str] = {"languageCode": "en"}
+        if cleaned_token:
+            req_params["sessionToken"] = cleaned_token
         try:
             response = self._session.get(
                 url,
-                params={"languageCode": "en"},
+                params=req_params,
                 headers=headers,
                 timeout=self.timeout_seconds,
             )
@@ -145,27 +203,99 @@ class LocationService:
 
     def _require_google_key(self) -> None:
         if not self.google_api_key:
-            raise LocationProviderError("Google Maps server API key is not configured.")
+            raise LocationAuthError("Google Maps server API key is not configured.")
 
     def _parse_google_response(self, response: requests.Response, context: str) -> dict[str, Any]:
-        if response.status_code == 429:
-            raise LocationProviderError(f"{context} rate limit reached. Please try again shortly.")
-
         try:
             payload = response.json()
         except ValueError as exc:
+            if response.status_code == 429:
+                raise LocationRateLimitError(
+                    f"{context} rate limit reached. Please pause briefly and try again."
+                ) from exc
             if response.status_code >= 400:
+                if response.status_code in (401, 403):
+                    raise LocationAuthError(
+                        "Google Places API key authorization failed. Check API key restrictions and enabled APIs."
+                    ) from exc
                 raise LocationProviderError(f"Google Places returned HTTP {response.status_code}.") from exc
             raise LocationProviderError("Google Places returned invalid JSON.") from exc
 
         if not isinstance(payload, dict):
+            if response.status_code == 429:
+                raise LocationRateLimitError(
+                    f"{context} rate limit reached. Please pause briefly and try again."
+                )
             raise LocationProviderError("Unexpected Google Places response format.")
 
-        if response.status_code >= 400:
-            err_msg = ""
-            err_obj = payload.get("error")
-            if isinstance(err_obj, dict):
-                err_msg = str(err_obj.get("message") or "").strip()
+        if response.status_code >= 400 or (isinstance(payload.get("error"), dict) and payload["error"]):
+            err_obj = payload.get("error") if isinstance(payload.get("error"), dict) else {}
+            err_msg = str(err_obj.get("message") or "").strip()
+            err_status = str(err_obj.get("status") or "").strip().upper()
+            reasons: list[str] = []
+            quota_limits: list[str] = []
+            quota_units: list[str] = []
+            quota_values: list[str] = []
+            for d in (err_obj.get("details") or []):
+                if not isinstance(d, dict):
+                    continue
+                if d.get("reason"):
+                    reasons.append(str(d["reason"]).upper())
+                meta = d.get("metadata")
+                if isinstance(meta, dict):
+                    if meta.get("quota_limit"):
+                        quota_limits.append(str(meta["quota_limit"]))
+                    if meta.get("quota_unit"):
+                        quota_units.append(str(meta["quota_unit"]))
+                    if meta.get("quota_limit_value"):
+                        quota_values.append(str(meta["quota_limit_value"]))
+
+            msg_lower = err_msg.lower()
+            is_daily_quota = (
+                "per day" in msg_lower
+                or any("perday" in q.lower() for q in quota_limits)
+                or any(u.lower().startswith("1/d") for u in quota_units)
+            )
+            if is_daily_quota:
+                limit_note = f" ({quota_values[0]}/day limit)" if quota_values else ""
+                raise LocationQuotaError(
+                    f"Google Places daily quota exceeded{limit_note}. Increase the Places API quota in Google Cloud Console or try again after the daily reset."
+                )
+
+            if (
+                response.status_code == 429
+                or err_status == "RESOURCE_EXHAUSTED"
+                or "RATE_LIMIT_EXCEEDED" in reasons
+                or "OVER_QUERY_LIMIT" in err_msg.upper()
+                or "rate limit" in msg_lower
+            ):
+                if "billing" in msg_lower:
+                    raise LocationQuotaError(
+                        "Google Places billing is not enabled or billing quota is exhausted."
+                    )
+                if "quota" in msg_lower and "rate" not in msg_lower:
+                    raise LocationQuotaError(
+                        "Google Places quota limit reached. Check Cloud project quota settings."
+                    )
+                raise LocationRateLimitError(
+                    f"{context} rate limit reached. Please pause briefly and try again."
+                )
+
+            if "billing" in msg_lower or "BILLING_DISABLED" in reasons:
+                raise LocationQuotaError(
+                    "Google Places billing is not enabled for this Google Cloud project."
+                )
+
+            if (
+                response.status_code in (401, 403)
+                or err_status in ("UNAUTHENTICATED", "PERMISSION_DENIED")
+                or "API_KEY_INVALID" in reasons
+                or "api key" in msg_lower
+            ):
+                raise LocationAuthError(
+                    "Google Places authorization failed. Check server API key validity and Places API (New) enablement."
+                )
+
             raise LocationProviderError(
                 err_msg or f"Google Places returned HTTP {response.status_code}."
             )
@@ -181,7 +311,7 @@ class LocationService:
             "X-Goog-Api-Key": self.google_api_key,
             "X-Goog-FieldMask": (
                 "places.id,places.displayName,places.formattedAddress,"
-                "places.location,places.primaryType,places.types"
+                "places.location,places.primaryType,places.types,places.addressComponents"
             ),
             "Accept": "application/json",
         }
@@ -217,8 +347,13 @@ class LocationService:
                 normalized.append(entry)
         return normalized
 
-    def _autocomplete_google_places(self, query: str, limit: int) -> list[dict[str, Any]]:
-        """Query Places API (New) Autocomplete endpoint and normalize place predictions."""
+    def _autocomplete_google_places(
+        self,
+        query: str,
+        limit: int,
+        session_token: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """Query Places API (New) Autocomplete endpoint with session token and controlled single retry."""
         self._require_google_key()
         url = f"{self.google_base_url}/v1/places:autocomplete"
         headers = {
@@ -226,24 +361,45 @@ class LocationService:
             "X-Goog-Api-Key": self.google_api_key,
             "Accept": "application/json",
         }
-        body = {
+        body: dict[str, Any] = {
             "input": query,
             "languageCode": "en",
         }
+        if session_token:
+            body["sessionToken"] = session_token
 
-        try:
-            response = self._session.post(
-                url,
-                json=body,
-                headers=headers,
-                timeout=self.timeout_seconds,
-            )
-        except requests.Timeout as exc:
-            raise LocationTimeoutError("Location autocomplete timed out while contacting Google Places.") from exc
-        except requests.RequestException as exc:
-            raise LocationProviderError("Location autocomplete failed while contacting Google Places.") from exc
+        max_attempts = 2
+        payload: dict[str, Any] | None = None
+        for attempt in range(max_attempts):
+            try:
+                response = self._session.post(
+                    url,
+                    json=body,
+                    headers=headers,
+                    timeout=self.timeout_seconds,
+                )
+            except requests.Timeout as exc:
+                raise LocationTimeoutError(
+                    "Location autocomplete timed out while contacting Google Places."
+                ) from exc
+            except requests.RequestException as exc:
+                raise LocationProviderError(
+                    "Location autocomplete failed while contacting Google Places."
+                ) from exc
 
-        payload = self._parse_google_response(response, context="Google Places autocomplete")
+            try:
+                payload = self._parse_google_response(
+                    response, context="Google Places autocomplete"
+                )
+                break
+            except LocationRateLimitError:
+                if attempt + 1 < max_attempts:
+                    if self.rate_limit_backoff_seconds > 0:
+                        time.sleep(self.rate_limit_backoff_seconds)
+                    continue
+                raise
+
+        assert payload is not None
         suggestions = payload.get("suggestions")
         if suggestions is None:
             return []
@@ -344,6 +500,18 @@ class LocationService:
         if place_type:
             entry["place_type"] = place_type
 
+        country_code, country_name = extract_place_country(
+            {
+                "addressComponents": item.get("addressComponents"),
+                "formatted_address": formatted_address,
+                "display_name": display_name,
+            }
+        )
+        if country_code:
+            entry["country_code"] = country_code
+        if country_name:
+            entry["country"] = country_name
+
         return entry
 
     @staticmethod
@@ -418,6 +586,17 @@ class LocationService:
             place_type = item.get("type") or item.get("addresstype") or item.get("class")
             if place_type:
                 entry["place_type"] = str(place_type)
+
+            country_code, country_name = extract_place_country(
+                {
+                    "address": item.get("address"),
+                    "display_name": display_name,
+                }
+            )
+            if country_code:
+                entry["country_code"] = country_code
+            if country_name:
+                entry["country"] = country_name
 
             normalized.append(entry)
 

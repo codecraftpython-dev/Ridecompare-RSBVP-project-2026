@@ -11,6 +11,7 @@ from typing import Any
 from ridecompare.db.database import DatabaseManager
 from ridecompare.pricing_config import ESTIMATION_DISCLAIMER, PROVIDER_METADATA
 from ridecompare.services.fare_service import FareService, FareValidationError
+from ridecompare.services.feasibility_service import FeasibilityError, FeasibilityService
 from ridecompare.services.geo_validation import CoordinateValidationError, validate_coordinates
 from ridecompare.services.recommendation_service import (
     RecommendationService,
@@ -46,6 +47,7 @@ class HistoryService:
         fare_service: FareService | None = None,
         recommendation_service: RecommendationService | None = None,
         simulation_service: SimulationService | None = None,
+        feasibility_service: FeasibilityService | None = None,
     ) -> None:
         self.db = db_manager
         self.fare_service = fare_service or FareService()
@@ -56,9 +58,10 @@ class HistoryService:
             fare_service=self.fare_service,
             recommendation_service=self.recommendation_service,
         )
+        self.feasibility_service = feasibility_service or FeasibilityService()
 
     @staticmethod
-    def _validate_place(place: Any, label: str) -> tuple[str, float | None, float | None]:
+    def _validate_place(place: Any, label: str) -> tuple[str, float, float]:
         if not isinstance(place, dict):
             raise HistoryValidationError(f"Parameter '{label}' must be an object with a 'name'.")
         name = str(place.get("name") or place.get("display_name") or "").strip()
@@ -69,8 +72,6 @@ class HistoryService:
 
         lat_raw = place.get("latitude")
         lon_raw = place.get("longitude")
-        if lat_raw is None and lon_raw is None:
-            return name, None, None
         try:
             lat, lon = validate_coordinates(lat_raw, lon_raw, label=label)
         except CoordinateValidationError as exc:
@@ -129,6 +130,19 @@ class HistoryService:
         dest_name, d_lat, d_lon = self._validate_place(payload.get("destination"), "destination")
         submission_token = self._validate_submission_token(payload.get("submission_token"))
 
+        pickup_geo = dict(payload.get("pickup"))
+        pickup_geo["latitude"] = p_lat
+        pickup_geo["longitude"] = p_lon
+        dest_geo = dict(payload.get("destination"))
+        dest_geo["latitude"] = d_lat
+        dest_geo["longitude"] = d_lon
+        try:
+            self.feasibility_service.validate_geography(
+                pickup_geo, dest_geo, require_coordinates=True
+            )
+        except FeasibilityError as exc:
+            raise HistoryValidationError(str(exc)) from exc
+
         vehicle_raw = payload.get("vehicle")
         if vehicle_raw is None and "vehicle_category" in payload:
             vehicle_raw = payload.get("vehicle_category")
@@ -160,6 +174,33 @@ class HistoryService:
 
         active_route = route_by_idx[selected_route_index]
 
+        try:
+            self.feasibility_service.require_vehicle_eligible(
+                validated_vehicle,
+                active_route["_distance_dec"],
+                active_route["_duration_dec"],
+            )
+            eligible_rec_routes, _ = self.feasibility_service.evaluate_route_candidates(
+                [
+                    {
+                        "route_index": r["route_index"],
+                        "route_name": r["route_name"],
+                        "distance_km": r["_distance_dec"],
+                        "duration_minutes": r["_duration_dec"],
+                    }
+                    for r in validated_routes
+                ],
+                validated_vehicle,
+            )
+        except FeasibilityError as exc:
+            raise HistoryValidationError(str(exc)) from exc
+
+        eligibility_summary = self.feasibility_service.evaluate_all_vehicles(
+            active_route["_distance_dec"],
+            active_route["_duration_dec"],
+        )
+        eligible_vehicles_set = set(eligibility_summary["eligible_vehicles"])
+
         # Recompute authoritative baseline fare breakdown and recommendations server-side
         baseline_compare = self.fare_service.calculate_all_combinations(
             distance_km=active_route["_distance_dec"],
@@ -167,18 +208,9 @@ class HistoryService:
             demand_multiplier=validated_demand,
             selected_vehicle=validated_vehicle,
         )
-        rec_routes = [
-            {
-                "route_index": r["route_index"],
-                "route_name": r["route_name"],
-                "distance_km": r["_distance_dec"],
-                "duration_minutes": r["_duration_dec"],
-            }
-            for r in validated_routes
-        ]
         try:
             baseline_recs = self.recommendation_service.recommend(
-                routes=rec_routes,
+                routes=eligible_rec_routes,
                 vehicle=validated_vehicle,
                 demand_multiplier=validated_demand,
             )
@@ -205,7 +237,7 @@ class HistoryService:
             )
             try:
                 sim_result = self.simulation_service.simulate(
-                    routes=rec_routes,
+                    routes=eligible_rec_routes,
                     vehicle=validated_vehicle,
                     traffic=sim_traffic,
                     weather=sim_weather,
@@ -312,6 +344,8 @@ class HistoryService:
                 journey_id = int(cur.lastrowid)
 
                 for item in baseline_compare["results"]:
+                    if item["vehicle"] not in eligible_vehicles_set:
+                        continue
                     b = item["breakdown"]
                     conn.execute(
                         """

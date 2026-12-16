@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from flask import Blueprint, current_app, jsonify, request
 
 from ridecompare.services.fare_service import FareValidationError
+from ridecompare.services.feasibility_service import FeasibilityError
 from ridecompare.services.geo_validation import CoordinateValidationError, parse_coordinate_point
 from ridecompare.services.history_service import (
     DuplicateJourneyError,
@@ -15,7 +16,10 @@ from ridecompare.services.history_service import (
 from ridecompare.services.recommendation_service import RecommendationValidationError
 from ridecompare.services.simulation_service import SimulationValidationError
 from ridecompare.services.location_service import (
+    LocationAuthError,
     LocationProviderError,
+    LocationQuotaError,
+    LocationRateLimitError,
     LocationTimeoutError,
     LocationValidationError,
 )
@@ -29,16 +33,17 @@ from ridecompare.services.routing_service import (
 api_bp = Blueprint("api", __name__)
 
 
-def _api_error(error_type: str, message: str, status_code: int):
+def _api_error(error_type: str, message: str, status_code: int, *, error_code: str | None = None):
     """Build a consistent JSON error payload for API endpoints."""
+    payload = {
+        "status": "error",
+        "error": error_type,
+        "message": message,
+    }
+    if error_code:
+        payload["error_type"] = error_code
     return (
-        jsonify(
-            {
-                "status": "error",
-                "error": error_type,
-                "message": message,
-            }
-        ),
+        jsonify(payload),
         status_code,
     )
 
@@ -89,6 +94,9 @@ def public_config():
                 "simulation_options": current_app.extensions[
                     "simulation_service"
                 ].get_simulation_config_metadata(),
+                "feasibility_rules": current_app.extensions[
+                    "feasibility_service"
+                ].get_public_rules(),
                 "data_policy_notice": (
                     "All provider fares are model-based estimates calculated from "
                     "configurable mathematical pricing parameters, not live provider quotations."
@@ -151,15 +159,26 @@ def autocomplete_locations():
     except LocationValidationError as exc:
         return _api_error("Validation Error", str(exc), 400)
 
+    session_token = request.args.get("session_token")
     location_service = current_app.extensions["location_service"]
     try:
-        results = location_service.autocomplete(query, limit=limit)
+        results = location_service.autocomplete(
+            query,
+            limit=limit,
+            session_token=session_token,
+        )
     except LocationValidationError as exc:
-        return _api_error("Validation Error", str(exc), 400)
+        return _api_error("Validation Error", str(exc), 400, error_code="validation")
+    except LocationRateLimitError as exc:
+        return _api_error("Rate Limit Exceeded", str(exc), 429, error_code="rate_limit")
+    except LocationQuotaError as exc:
+        return _api_error("Quota Exceeded", str(exc), 503, error_code="quota_error")
+    except LocationAuthError as exc:
+        return _api_error("Configuration Error", str(exc), 502, error_code="auth_error")
     except LocationTimeoutError as exc:
-        return _api_error("Gateway Timeout", str(exc), 504)
+        return _api_error("Gateway Timeout", str(exc), 504, error_code="timeout")
     except LocationProviderError as exc:
-        return _api_error("Bad Gateway", str(exc), 502)
+        return _api_error("Bad Gateway", str(exc), 502, error_code="provider_error")
 
     return (
         jsonify(
@@ -179,15 +198,22 @@ def autocomplete_locations():
 def location_details():
     """Resolve a Google Place ID to validated coordinates and formatted place details."""
     place_id = request.args.get("place_id", "")
+    session_token = request.args.get("session_token")
     location_service = current_app.extensions["location_service"]
     try:
-        place = location_service.get_place_details(place_id)
+        place = location_service.get_place_details(place_id, session_token=session_token)
     except LocationValidationError as exc:
-        return _api_error("Validation Error", str(exc), 400)
+        return _api_error("Validation Error", str(exc), 400, error_code="validation")
+    except LocationRateLimitError as exc:
+        return _api_error("Rate Limit Exceeded", str(exc), 429, error_code="rate_limit")
+    except LocationQuotaError as exc:
+        return _api_error("Quota Exceeded", str(exc), 503, error_code="quota_error")
+    except LocationAuthError as exc:
+        return _api_error("Configuration Error", str(exc), 502, error_code="auth_error")
     except LocationTimeoutError as exc:
-        return _api_error("Gateway Timeout", str(exc), 504)
+        return _api_error("Gateway Timeout", str(exc), 504, error_code="timeout")
     except LocationProviderError as exc:
-        return _api_error("Bad Gateway", str(exc), 502)
+        return _api_error("Bad Gateway", str(exc), 502, error_code="provider_error")
 
     return (
         jsonify(
@@ -216,7 +242,14 @@ def calculate_route():
 
     routing_service = current_app.extensions["routing_service"]
     try:
-        route_data = routing_service.get_route(p_lat, p_lon, d_lat, d_lon)
+        route_data = routing_service.get_route(
+            p_lat,
+            p_lon,
+            d_lat,
+            d_lon,
+            pickup_meta=payload.get("pickup"),
+            destination_meta=payload.get("destination"),
+        )
     except RouteValidationError as exc:
         return _api_error("Validation Error", str(exc), 400)
     except RouteNotFoundError as exc:
@@ -233,6 +266,8 @@ def calculate_route():
         "route_coordinates": route_data["route_coordinates"],
         "alternatives": route_data["alternative_routes"],
     }
+    if route_data.get("vehicle_feasibility") is not None:
+        route_payload["vehicle_feasibility"] = route_data["vehicle_feasibility"]
     if route_data.get("summary"):
         route_payload["summary"] = route_data["summary"]
     if route_data.get("route_labels"):
@@ -250,14 +285,78 @@ def calculate_route():
     )
 
 
+def _validate_optional_endpoint_geography(payload: dict) -> tuple[bool, tuple | None]:
+    """Validate optional pickup/destination geography if present on comparison/recommend/simulate."""
+    raw_route = payload.get("route") if isinstance(payload.get("route"), dict) else None
+    has_top_geo = "pickup" in payload or "destination" in payload
+    has_route_geo = raw_route is not None and (
+        "pickup" in raw_route
+        or "destination" in raw_route
+        or "pickup_country_code" in raw_route
+        or "destination_country_code" in raw_route
+    )
+    if not (has_top_geo or has_route_geo):
+        # Check plain pickup_name / destination_name strings for international country suffixes
+        if raw_route and (raw_route.get("pickup_name") or raw_route.get("destination_name")):
+            feasibility = current_app.extensions["feasibility_service"]
+            try:
+                feasibility.validate_geography(
+                    {"display_name": raw_route.get("pickup_name")} if raw_route.get("pickup_name") else None,
+                    {"display_name": raw_route.get("destination_name")} if raw_route.get("destination_name") else None,
+                    require_coordinates=False,
+                )
+            except FeasibilityError as exc:
+                return False, _api_error("Feasibility Error", str(exc), 400)
+        return True, None
+
+    p_obj = payload.get("pickup")
+    if p_obj is None and raw_route:
+        p_obj = raw_route.get("pickup") or (
+            {
+                "display_name": raw_route.get("pickup_name"),
+                "country_code": raw_route.get("pickup_country_code"),
+                "country": raw_route.get("pickup_country"),
+            }
+            if raw_route.get("pickup_name") or raw_route.get("pickup_country_code")
+            else None
+        )
+    d_obj = payload.get("destination")
+    if d_obj is None and raw_route:
+        d_obj = raw_route.get("destination") or (
+            {
+                "display_name": raw_route.get("destination_name"),
+                "country_code": raw_route.get("destination_country_code"),
+                "country": raw_route.get("destination_country"),
+            }
+            if raw_route.get("destination_name") or raw_route.get("destination_country_code")
+            else None
+        )
+
+    feasibility = current_app.extensions["feasibility_service"]
+    try:
+        feasibility.validate_geography(
+            p_obj,
+            d_obj,
+            require_coordinates=has_top_geo,
+        )
+    except FeasibilityError as exc:
+        return False, _api_error("Feasibility Error", str(exc), 400)
+    return True, None
+
+
 @api_bp.post("/compare")
 def compare_fares():
-    """Calculate model-based fare estimates across all nine provider-vehicle combinations."""
+    """Calculate model-based fare estimates for eligible provider-vehicle combinations."""
     payload = request.get_json(silent=True)
     if not isinstance(payload, dict):
         return _api_error("Validation Error", "Request body must be a valid JSON object.", 400)
 
+    geo_ok, geo_err = _validate_optional_endpoint_geography(payload)
+    if not geo_ok:
+        return geo_err
+
     fare_service = current_app.extensions["fare_service"]
+    feasibility_service = current_app.extensions["feasibility_service"]
     raw_route = payload.get("route") if isinstance(payload.get("route"), dict) else None
 
     selected_vehicle = payload.get("vehicle")
@@ -295,7 +394,14 @@ def compare_fares():
 
         routing_service = current_app.extensions["routing_service"]
         try:
-            route_data = routing_service.get_route(p_lat, p_lon, d_lat, d_lon)
+            route_data = routing_service.get_route(
+                p_lat,
+                p_lon,
+                d_lat,
+                d_lon,
+                pickup_meta=payload.get("pickup"),
+                destination_meta=payload.get("destination"),
+            )
         except RouteValidationError as exc:
             return _api_error("Validation Error", str(exc), 400)
         except RouteNotFoundError as exc:
@@ -325,14 +431,38 @@ def compare_fares():
         )
 
     try:
-        comparison = fare_service.calculate_all_combinations(
-            distance_km=distance_km,
-            duration_minutes=duration_minutes,
-            demand_multiplier=demand_multiplier,
-            selected_vehicle=selected_vehicle,
+        dist_dec = fare_service.validate_distance_km(distance_km)
+        dur_dec = fare_service.validate_duration_minutes(duration_minutes)
+        validated_vehicle = (
+            fare_service.validate_vehicle(selected_vehicle)
+            if selected_vehicle is not None
+            else None
         )
+        eligibility_summary = feasibility_service.evaluate_all_vehicles(dist_dec, dur_dec)
+        if validated_vehicle is not None:
+            feasibility_service.require_vehicle_eligible(validated_vehicle, dist_dec, dur_dec)
+        elif not eligibility_summary["any_eligible"]:
+            raise FeasibilityError(
+                "No vehicle category is eligible for the selected journey distance/duration.",
+                code="vehicle_ineligible",
+            )
+        comparison = fare_service.calculate_all_combinations(
+            distance_km=dist_dec,
+            duration_minutes=dur_dec,
+            demand_multiplier=demand_multiplier,
+            selected_vehicle=validated_vehicle,
+        )
+    except FeasibilityError as exc:
+        return _api_error("Feasibility Error", str(exc), 400)
     except FareValidationError as exc:
         return _api_error("Validation Error", str(exc), 400)
+
+    eligible_set = set(eligibility_summary["eligible_vehicles"])
+    eligible_results = [r for r in comparison["results"] if r["vehicle"] in eligible_set]
+    filtered_by_vehicle = {
+        v: (items if v in eligible_set else [])
+        for v, items in comparison["by_vehicle"].items()
+    }
 
     if route_info is not None and route_info.get("distance_km") is None:
         route_info["distance_km"] = comparison["distance_km"]
@@ -345,14 +475,15 @@ def compare_fares():
         "disclaimer": comparison["disclaimer"],
         "is_estimate": True,
         "selected_vehicle": comparison["selected_vehicle"],
+        "vehicle_feasibility": eligibility_summary,
         "journey": {
             "distance_km": comparison["distance_km"],
             "duration_minutes": comparison["duration_minutes"],
             "demand_multiplier": comparison["demand_multiplier"],
         },
-        "combinations_count": comparison["combinations_count"],
-        "results": comparison["results"],
-        "by_vehicle": comparison["by_vehicle"],
+        "combinations_count": len(eligible_results),
+        "results": eligible_results,
+        "by_vehicle": filtered_by_vehicle,
         "by_provider": comparison["by_provider"],
     }
     if route_info is not None:
@@ -363,10 +494,14 @@ def compare_fares():
 
 @api_bp.post("/recommend")
 def recommend_rides():
-    """Rank provider-route candidates for a selected vehicle using multi-factor scoring."""
+    """Rank eligible provider-route candidates for a selected vehicle using multi-factor scoring."""
     payload = request.get_json(silent=True)
     if not isinstance(payload, dict):
         return _api_error("Validation Error", "Request body must be a valid JSON object.", 400)
+
+    geo_ok, geo_err = _validate_optional_endpoint_geography(payload)
+    if not geo_ok:
+        return geo_err
 
     vehicle = payload.get("vehicle")
     if vehicle is None and "vehicle_category" in payload:
@@ -383,7 +518,14 @@ def recommend_rides():
 
         routing_service = current_app.extensions["routing_service"]
         try:
-            route_data = routing_service.get_route(p_lat, p_lon, d_lat, d_lon)
+            route_data = routing_service.get_route(
+                p_lat,
+                p_lon,
+                d_lat,
+                d_lon,
+                pickup_meta=payload.get("pickup"),
+                destination_meta=payload.get("destination"),
+            )
         except RouteValidationError as exc:
             return _api_error("Validation Error", str(exc), 400)
         except RouteNotFoundError as exc:
@@ -412,24 +554,48 @@ def recommend_rides():
             )
 
     recommendation_service = current_app.extensions["recommendation_service"]
+    feasibility_service = current_app.extensions["feasibility_service"]
     try:
+        validated_vehicle = recommendation_service.fare_service.validate_vehicle(vehicle)
+        validated_routes = recommendation_service._validate_routes(routes_input)
+        eligible_routes, excluded_routes = feasibility_service.evaluate_route_candidates(
+            [
+                {
+                    "route_index": r["route_index"],
+                    "route_name": r["route_name"],
+                    "distance_km": r["_distance_dec"],
+                    "duration_minutes": r["_duration_dec"],
+                }
+                for r in validated_routes
+            ],
+            validated_vehicle,
+        )
         result = recommendation_service.recommend(
-            routes=routes_input,
-            vehicle=vehicle,
+            routes=eligible_routes,
+            vehicle=validated_vehicle,
             demand_multiplier=demand_multiplier,
         )
-    except RecommendationValidationError as exc:
+    except FeasibilityError as exc:
+        return _api_error("Feasibility Error", str(exc), 400)
+    except (RecommendationValidationError, FareValidationError) as exc:
         return _api_error("Validation Error", str(exc), 400)
+
+    if excluded_routes:
+        result["excluded_ineligible_routes"] = excluded_routes
 
     return jsonify({"status": "success", **result}), 200
 
 
 @api_bp.post("/simulate")
 def simulate_scenario():
-    """Simulate traffic, weather, and demand multiplier impacts on durations, fares, and rankings."""
+    """Simulate traffic, weather, and demand multiplier impacts on eligible routes and vehicles."""
     payload = request.get_json(silent=True)
     if not isinstance(payload, dict):
         return _api_error("Validation Error", "Request body must be a valid JSON object.", 400)
+
+    geo_ok, geo_err = _validate_optional_endpoint_geography(payload)
+    if not geo_ok:
+        return geo_err
 
     vehicle = payload.get("vehicle")
     if vehicle is None and "vehicle_category" in payload:
@@ -456,7 +622,14 @@ def simulate_scenario():
 
         routing_service = current_app.extensions["routing_service"]
         try:
-            route_data = routing_service.get_route(p_lat, p_lon, d_lat, d_lon)
+            route_data = routing_service.get_route(
+                p_lat,
+                p_lon,
+                d_lat,
+                d_lon,
+                pickup_meta=payload.get("pickup"),
+                destination_meta=payload.get("destination"),
+            )
         except RouteValidationError as exc:
             return _api_error("Validation Error", str(exc), 400)
         except RouteNotFoundError as exc:
@@ -485,16 +658,43 @@ def simulate_scenario():
             )
 
     simulation_service = current_app.extensions["simulation_service"]
+    feasibility_service = current_app.extensions["feasibility_service"]
     try:
+        validated_vehicle = simulation_service.fare_service.validate_vehicle(vehicle)
+        validated_routes = simulation_service._validate_routes(routes_input)
+        route_by_idx = {r["route_index"]: r for r in validated_routes}
+        active_idx = selected_route_index if selected_route_index is not None else validated_routes[0]["route_index"]
+        if isinstance(active_idx, bool) or not isinstance(active_idx, int) or active_idx not in route_by_idx:
+            raise SimulationValidationError("Selected route_index is invalid or missing from routes.")
+        active_route = route_by_idx[active_idx]
+        feasibility_service.require_vehicle_eligible(
+            validated_vehicle,
+            active_route["_distance_dec"],
+            active_route["_duration_dec"],
+        )
+        eligible_routes, _ = feasibility_service.evaluate_route_candidates(
+            [
+                {
+                    "route_index": r["route_index"],
+                    "route_name": r["route_name"],
+                    "distance_km": r["_distance_dec"],
+                    "duration_minutes": r["_duration_dec"],
+                }
+                for r in validated_routes
+            ],
+            validated_vehicle,
+        )
         result = simulation_service.simulate(
-            routes=routes_input,
-            vehicle=vehicle,
+            routes=eligible_routes,
+            vehicle=validated_vehicle,
             traffic=traffic,
             weather=weather,
             demand_multiplier=demand_multiplier,
-            selected_route_index=selected_route_index,
+            selected_route_index=active_idx,
         )
-    except SimulationValidationError as exc:
+    except FeasibilityError as exc:
+        return _api_error("Feasibility Error", str(exc), 400)
+    except (SimulationValidationError, FareValidationError) as exc:
         return _api_error("Validation Error", str(exc), 400)
 
     return jsonify({"status": "success", **result}), 200

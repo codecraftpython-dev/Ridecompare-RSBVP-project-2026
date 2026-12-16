@@ -14,6 +14,7 @@ from ridecompare.pricing_config import (
     VEHICLE_METADATA,
 )
 from ridecompare.services.fare_service import FareService, FareValidationError
+from ridecompare.utils.duration_formatter import format_duration
 
 _SCORE_QUANT = Decimal("0.0001")
 _CURRENCY_QUANT = Decimal("0.01")
@@ -321,13 +322,13 @@ class RecommendationService:
         if is_tied:
             route_list_str = ", ".join(r["route_name"] for r in tied_routes)
             explanation = (
-                f"Tied lowest Google Routes API estimated duration of {min_duration:.1f} min "
+                f"Tied lowest Google Routes API estimated duration of {format_duration(min_duration)} "
                 f"across {len(tied_routes)} routes ({route_list_str}); all provider models on "
                 f"a route share the same estimated travel time."
             )
         else:
             explanation = (
-                f"Lowest Google Routes API estimated duration at {primary_route['duration_minutes']:.1f} min "
+                f"Lowest Google Routes API estimated duration at {format_duration(primary_route['duration_minutes'])} "
                 f"over {primary_route['distance_km']:.2f} km via {primary_route['route_name']}; "
                 f"all {len(route_providers_map[primary_route['route_index']])} provider models share this duration."
             )

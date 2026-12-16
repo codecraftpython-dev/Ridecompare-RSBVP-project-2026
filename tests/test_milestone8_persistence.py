@@ -277,8 +277,8 @@ class Milestone8DatabaseAndApiTestCase(unittest.TestCase):
             "/api/history",
             json=_sample_save_payload(
                 submission_token="tok-ana-2",
-                pickup={"name": "Noida Sector 18"},
-                destination={"name": "Akshardham Temple"},
+                pickup={"name": "Noida Sector 18", "latitude": 28.5708, "longitude": 77.3261},
+                destination={"name": "Akshardham Temple", "latitude": 28.6127, "longitude": 77.2773},
                 routes=[{"route_index": 0, "route_name": "DND Flyway", "distance_km": 10.0, "duration_minutes": 20.0}],
                 selected_route_index=0,
                 vehicle="bike",
@@ -354,8 +354,8 @@ class Milestone8DatabaseAndApiTestCase(unittest.TestCase):
             "/api/history",
             json=_sample_save_payload(
                 submission_token="tok-auto-2",
-                pickup={"name": "Karol Bagh"},
-                destination={"name": "Rajiv Chowk"},
+                pickup={"name": "Karol Bagh", "latitude": 28.6519, "longitude": 77.1905},
+                destination={"name": "Rajiv Chowk", "latitude": 28.6328, "longitude": 77.2197},
                 vehicle="auto",
                 routes=[{"route_index": 0, "route_name": "Route B", "distance_km": 6.0, "duration_minutes": 20.0}],
                 selected_route_index=0,
@@ -369,8 +369,8 @@ class Milestone8DatabaseAndApiTestCase(unittest.TestCase):
             "/api/history",
             json=_sample_save_payload(
                 submission_token="tok-cab-sep-1",
-                pickup={"name": "Noida"},
-                destination={"name": "Saket"},
+                pickup={"name": "Noida", "latitude": 28.5355, "longitude": 77.3910},
+                destination={"name": "Saket", "latitude": 28.5246, "longitude": 77.2066},
                 vehicle="cab",
                 routes=[{"route_index": 0, "route_name": "Route C", "distance_km": 10.0, "duration_minutes": 25.0}],
                 selected_route_index=0,

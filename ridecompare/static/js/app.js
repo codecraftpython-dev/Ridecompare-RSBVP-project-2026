@@ -131,9 +131,16 @@
 
   const mapConfig = window.RIDECOMPARE_MAP_CONFIG || { provider: "leaflet" };
 
+  const AUTOCOMPLETE_DEBOUNCE_MS = 380;
+  const MIN_AUTOCOMPLETE_CHARS = 3;
+
   const state = {
     pickup: null,
     destination: null,
+    autocompleteErrors: {
+      pickup: null,
+      destination: null,
+    },
     routes: [],
     activeRouteIndex: 0,
     demandMultiplier: 1.0,
@@ -253,6 +260,63 @@
     return `₹${num.toFixed(2)}`;
   }
 
+  function parseNonNegativeTenths(minutes) {
+    if (typeof minutes === "boolean" || minutes === null || minutes === undefined) return null;
+    if (typeof minutes === "string" && !minutes.trim()) return null;
+    const num = Number(minutes);
+    if (!Number.isFinite(num) || num < 0) return null;
+
+    const str = num <= 1e12 ? num.toFixed(6) : String(Math.round(num));
+    const dotIdx = str.indexOf(".");
+    if (dotIdx === -1) {
+      return Number(str) * 10;
+    }
+    const whole = Number(str.slice(0, dotIdx));
+    const frac = str.slice(dotIdx + 1);
+    const firstDigit = Number(frac[0] || "0");
+    const secondDigit = Number(frac[1] || "0");
+    let tenths = whole * 10 + firstDigit;
+    if (secondDigit >= 5) {
+      tenths += 1;
+    }
+    return tenths;
+  }
+
+  function formatTenthsNumber(tenths) {
+    if (tenths % 10 === 0) return String(tenths / 10);
+    return (tenths / 10).toFixed(1);
+  }
+
+  function formatDuration(minutes, fallback = "--") {
+    const tenths = parseNonNegativeTenths(minutes);
+    if (tenths === null) return fallback;
+    const hours = Math.floor(tenths / 600);
+    const remTenths = tenths % 600;
+    if (hours === 0) {
+      return `${formatTenthsNumber(remTenths)} min`;
+    }
+    if (remTenths === 0) {
+      return `${hours} hr`;
+    }
+    return `${hours} hr ${formatTenthsNumber(remTenths)} min`;
+  }
+
+  function formatDurationDelta(minutes, fallback = "--") {
+    const tenths = parseNonNegativeTenths(minutes);
+    if (tenths !== null) {
+      return `+${formatDuration(minutes, fallback)}`;
+    }
+    if (typeof minutes === "boolean" || minutes === null || minutes === undefined) return fallback;
+    if (typeof minutes === "string" && !minutes.trim()) return fallback;
+    const num = Number(minutes);
+    if (!Number.isFinite(num) || num >= 0) return fallback;
+    return `-${formatDuration(-num, fallback)}`;
+  }
+
+  if (typeof window !== "undefined") {
+    window.RideCompareFormatters = { formatDuration, formatDurationDelta };
+  }
+
   function readValidatedDemandMultiplier() {
     const raw = demandNumberInput ? demandNumberInput.value : state.demandMultiplier;
     const parsed = Number(raw);
@@ -277,12 +341,37 @@
   function createLocationAutocomplete(options) {
     const { input, listEl, spinnerEl, statusEl, key } = options;
     if (!input || !listEl) return;
+    if (input.dataset && input.dataset.autocompleteBound === "true") return;
+    if (input.dataset) input.dataset.autocompleteBound = "true";
 
     let debounceTimer = null;
     let activeController = null;
     let selectionToken = 0;
+    let latestRequestId = 0;
     let currentItems = [];
     let activeIndex = -1;
+    let sessionToken = null;
+    let lastCompletedQuery = "";
+    let lastCompletedItems = null;
+    let pendingQuery = "";
+
+    function generateSessionToken() {
+      if (window.crypto && typeof window.crypto.randomUUID === "function") {
+        return window.crypto.randomUUID().replace(/-/g, "");
+      }
+      return `rc_${Date.now()}_${Math.random().toString(36).slice(2, 12)}`;
+    }
+
+    function ensureSessionToken() {
+      if (!sessionToken) {
+        sessionToken = generateSessionToken();
+      }
+      return sessionToken;
+    }
+
+    function resetSearchSession() {
+      sessionToken = null;
+    }
 
     function closeList() {
       listEl.hidden = true;
@@ -294,8 +383,16 @@
 
     async function selectItem(item) {
       const currentSelectionToken = ++selectionToken;
+      clearTimeout(debounceTimer);
+      if (activeController) {
+        activeController.abort();
+        activeController = null;
+      }
+      pendingQuery = "";
       closeList();
       hideFormFeedback();
+
+      const activeSession = sessionToken;
 
       if (typeof item.latitude === "number" && typeof item.longitude === "number") {
         state[key] = {
@@ -304,7 +401,14 @@
           latitude: item.latitude,
           longitude: item.longitude,
           place_type: item.place_type || null,
+          country_code: item.country_code || null,
+          country: item.country || null,
+          selectedFromDropdown: true,
         };
+        if (state.autocompleteErrors) state.autocompleteErrors[key] = null;
+        lastCompletedQuery = String(item.display_name || "").trim().toLowerCase();
+        lastCompletedItems = null;
+        resetSearchSession();
         input.value = item.display_name;
         setStatusHint(
           statusEl,
@@ -316,7 +420,8 @@
 
       if (!item.place_id) {
         state[key] = null;
-        setStatusHint(statusEl, "Selected location is missing coordinates.", "error");
+        if (state.autocompleteErrors) state.autocompleteErrors[key] = "invalid_place";
+        setStatusHint(statusEl, "Selected location is missing a valid place identifier.", "error");
         return;
       }
 
@@ -325,25 +430,43 @@
       if (spinnerEl) spinnerEl.hidden = false;
 
       try {
-        const url = `/api/locations/details?place_id=${encodeURIComponent(item.place_id)}`;
+        const tokenParam = activeSession
+          ? `&session_token=${encodeURIComponent(activeSession)}`
+          : "";
+        const url = `/api/locations/details?place_id=${encodeURIComponent(item.place_id)}${tokenParam}`;
         const response = await fetch(url, {
+          cache: "no-store",
           headers: { Accept: "application/json" },
         });
         const data = await response.json();
         if (currentSelectionToken !== selectionToken) return;
 
         if (!response.ok || data.status !== "success" || !data.place) {
-          throw new Error(data.message || `Place lookup failed (HTTP ${response.status}).`);
+          const err = new Error(data.message || `Place lookup failed (HTTP ${response.status}).`);
+          err.errorType = data.error_type || (response.status === 429 ? "rate_limit" : "provider_error");
+          err.httpStatus = response.status;
+          throw err;
         }
 
         const place = data.place;
+        if (typeof place.latitude !== "number" || typeof place.longitude !== "number") {
+          throw new Error("Google Places did not return valid coordinates for this location.");
+        }
+
         state[key] = {
           place_id: place.place_id || item.place_id,
           display_name: place.display_name || item.display_name,
           latitude: place.latitude,
           longitude: place.longitude,
           place_type: place.place_type || item.place_type || null,
+          country_code: place.country_code || item.country_code || null,
+          country: place.country || item.country || null,
+          selectedFromDropdown: true,
         };
+        if (state.autocompleteErrors) state.autocompleteErrors[key] = null;
+        lastCompletedQuery = String(state[key].display_name || "").trim().toLowerCase();
+        lastCompletedItems = null;
+        resetSearchSession();
         input.value = state[key].display_name;
         setStatusHint(
           statusEl,
@@ -353,6 +476,9 @@
       } catch (error) {
         if (currentSelectionToken !== selectionToken) return;
         state[key] = null;
+        if (state.autocompleteErrors) {
+          state.autocompleteErrors[key] = error.errorType || "provider_error";
+        }
         setStatusHint(statusEl, error.message || "Unable to resolve location coordinates.", "error");
       } finally {
         if (currentSelectionToken === selectionToken && spinnerEl) {
@@ -390,11 +516,13 @@
       activeIndex = -1;
 
       if (!items.length) {
+        if (state.autocompleteErrors) state.autocompleteErrors[key] = "no_results";
         setStatusHint(statusEl, "No matching locations found. Try a more specific place name.", "error");
         closeList();
         return;
       }
 
+      if (state.autocompleteErrors) state.autocompleteErrors[key] = null;
       setStatusHint(statusEl, "Select a location from the list.", "default");
 
       items.forEach((item, index) => {
@@ -433,50 +561,119 @@
     }
 
     async function fetchSuggestions(query) {
+      const normalizedKey = query.toLowerCase();
+      if (normalizedKey === pendingQuery && activeController) {
+        return;
+      }
+      if (normalizedKey === lastCompletedQuery && Array.isArray(lastCompletedItems)) {
+        renderSuggestions(lastCompletedItems);
+        return;
+      }
+
       if (activeController) {
         activeController.abort();
       }
       activeController = new AbortController();
+      pendingQuery = normalizedKey;
+      const reqId = ++latestRequestId;
       if (spinnerEl) spinnerEl.hidden = false;
 
       try {
-        const url = `/api/locations/autocomplete?q=${encodeURIComponent(query)}`;
+        const token = ensureSessionToken();
+        const url = `/api/locations/autocomplete?q=${encodeURIComponent(query)}&session_token=${encodeURIComponent(token)}`;
         const response = await fetch(url, {
+          cache: "no-store",
           headers: { Accept: "application/json" },
           signal: activeController.signal,
         });
         const data = await response.json();
+        if (reqId !== latestRequestId) return;
+
         if (!response.ok || data.status !== "success") {
-          throw new Error(data.message || `Location search failed (HTTP ${response.status}).`);
+          const err = new Error(data.message || `Location search failed (HTTP ${response.status}).`);
+          err.httpStatus = response.status;
+          err.errorType =
+            data.error_type ||
+            (response.status === 429
+              ? "rate_limit"
+              : response.status === 503
+                ? "quota_error"
+                : "provider_error");
+          throw err;
         }
-        renderSuggestions(Array.isArray(data.results) ? data.results : []);
+
+        const results = Array.isArray(data.results) ? data.results : [];
+        lastCompletedQuery = normalizedKey;
+        lastCompletedItems = results;
+        renderSuggestions(results);
       } catch (error) {
-        if (error.name === "AbortError") return;
+        if (error && error.name === "AbortError") return;
+        if (reqId !== latestRequestId) return;
+
+        lastCompletedQuery = "";
+        lastCompletedItems = null;
         closeList();
-        setStatusHint(statusEl, error.message || "Unable to search locations right now.", "error");
+
+        let errType = (error && error.errorType) || "provider_error";
+        let displayMsg = (error && error.message) || "Unable to search locations right now.";
+        if (error && error.name === "TypeError") {
+          errType = "network_error";
+          displayMsg = "Network error while searching locations — check your connection and try again.";
+        } else if (errType === "rate_limit" || (error && error.httpStatus === 429)) {
+          errType = "rate_limit";
+          displayMsg =
+            displayMsg ||
+            "Temporary Google Places rate limit reached. Pause briefly, then edit or retry.";
+        }
+        if (state.autocompleteErrors) state.autocompleteErrors[key] = errType;
+        setStatusHint(statusEl, displayMsg, "error");
       } finally {
-        if (spinnerEl) spinnerEl.hidden = true;
+        if (reqId === latestRequestId) {
+          pendingQuery = "";
+          if (spinnerEl) spinnerEl.hidden = true;
+        }
       }
     }
 
     input.addEventListener("input", () => {
       selectionToken += 1;
+      latestRequestId += 1;
       state[key] = null;
-      const query = input.value.trim();
+      if (state.autocompleteErrors) state.autocompleteErrors[key] = null;
+      hideFormFeedback();
+      const query = input.value.trim().replace(/\s+/g, " ");
       clearTimeout(debounceTimer);
 
-      if (query.length < 2) {
-        if (activeController) activeController.abort();
+      if (query.length < MIN_AUTOCOMPLETE_CHARS) {
+        if (activeController) {
+          activeController.abort();
+          activeController = null;
+        }
+        pendingQuery = "";
+        lastCompletedQuery = "";
+        lastCompletedItems = null;
+        if (!query.length) {
+          resetSearchSession();
+        }
         if (spinnerEl) spinnerEl.hidden = true;
         closeList();
-        setStatusHint(statusEl, "Type at least 2 characters and select a location.", "default");
+        setStatusHint(
+          statusEl,
+          `Type at least ${MIN_AUTOCOMPLETE_CHARS} characters and select a location.`,
+          "default"
+        );
+        return;
+      }
+
+      if (query.toLowerCase() === lastCompletedQuery && Array.isArray(lastCompletedItems)) {
+        renderSuggestions(lastCompletedItems);
         return;
       }
 
       setStatusHint(statusEl, "Searching locations...", "default");
       debounceTimer = setTimeout(() => {
         fetchSuggestions(query);
-      }, 360);
+      }, AUTOCOMPLETE_DEBOUNCE_MS);
     });
 
     input.addEventListener("keydown", (event) => {
@@ -594,14 +791,14 @@
       distanceValueEl.textContent = route ? `${Number(route.distance_km).toFixed(2)} km` : "-- km";
     }
     if (durationValueEl) {
-      durationValueEl.textContent = route ? `${Number(route.duration_minutes).toFixed(1)} min` : "-- min";
+      durationValueEl.textContent = route ? formatDuration(route.duration_minutes) : "--";
     }
   }
 
   function formatRouteFeedback(route, idx) {
     const label = idx === 0 ? "Primary route" : `Alternative route ${idx}`;
     const summaryPart = route.summary ? ` via ${route.summary}` : "";
-    return `${label}${summaryPart} ready (${Number(route.distance_km).toFixed(2)} km, ${Number(route.duration_minutes).toFixed(1)} min) for ${getSelectedVehicleLabel()} at ${state.demandMultiplier.toFixed(1)}x demand.`;
+    return `${label}${summaryPart} ready (${Number(route.distance_km).toFixed(2)} km, ${formatDuration(route.duration_minutes)}) for ${getSelectedVehicleLabel()} at ${state.demandMultiplier.toFixed(1)}x demand.`;
   }
 
   async function selectAlternativeRoute(idx) {
@@ -630,7 +827,7 @@
       btn.setAttribute("aria-pressed", String(idx === state.activeRouteIndex));
       const baseLabel = idx === 0 ? "Primary Route" : `Alternative ${idx}`;
       const viaLabel = route.summary ? ` (${route.summary})` : "";
-      btn.textContent = `${baseLabel}${viaLabel} · ${Number(route.distance_km).toFixed(1)} km (${Number(route.duration_minutes).toFixed(0)} min)`;
+      btn.textContent = `${baseLabel}${viaLabel} · ${Number(route.distance_km).toFixed(1)} km (${formatDuration(route.duration_minutes)})`;
       btn.addEventListener("click", () => {
         selectAlternativeRoute(idx);
       });
@@ -838,15 +1035,51 @@
     }
   }
 
+  function buildPlaceGeoPayload(loc, includeName) {
+    if (!loc) return null;
+    const obj = {
+      latitude: loc.latitude,
+      longitude: loc.longitude,
+    };
+    if (includeName && (loc.display_name || loc.name)) {
+      obj.name = loc.display_name || loc.name;
+    }
+    if (loc.display_name) obj.display_name = loc.display_name;
+    if (loc.country_code) obj.country_code = loc.country_code;
+    if (loc.country) obj.country = loc.country;
+    return obj;
+  }
+
+  function hasValidSelectedPlace(place) {
+    return Boolean(
+      place &&
+      place.selectedFromDropdown === true &&
+      typeof place.latitude === "number" &&
+      Number.isFinite(place.latitude) &&
+      typeof place.longitude === "number" &&
+      Number.isFinite(place.longitude)
+    );
+  }
+
   /* -------------------------------------------------------
      Route Calculation Flow (POST /api/routes)
   ------------------------------------------------------- */
   async function calculateRoute() {
-    if (!state.pickup || !state.destination) {
-      showFormFeedback(
-        "Please search and select both a pickup location and a destination from the suggestion dropdown.",
-        "error"
-      );
+    if (!hasValidSelectedPlace(state.pickup) || !hasValidSelectedPlace(state.destination)) {
+      const errs = state.autocompleteErrors || {};
+      let msg =
+        "Please search and select both a pickup location and a destination from the suggestion dropdown.";
+      if (errs.pickup === "quota_error" || errs.destination === "quota_error") {
+        msg =
+          "Location autocomplete reached its Google Cloud project quota limit. Wait for quota reset or raise the quota, then select both locations from the dropdown before comparing.";
+      } else if (errs.pickup === "rate_limit" || errs.destination === "rate_limit") {
+        msg =
+          "Autocomplete encountered a temporary rate limit. Pause a moment, search again, and select both locations from the dropdown before comparing.";
+      } else if (errs.pickup || errs.destination) {
+        msg =
+          "Location lookup did not complete cleanly. Retry your search and select both pickup and destination from the suggestion dropdown.";
+      }
+      showFormFeedback(msg, "error");
       return;
     }
 
@@ -871,14 +1104,8 @@
           Accept: "application/json",
         },
         body: JSON.stringify({
-          pickup: {
-            latitude: state.pickup.latitude,
-            longitude: state.pickup.longitude,
-          },
-          destination: {
-            latitude: state.destination.latitude,
-            longitude: state.destination.longitude,
-          },
+          pickup: buildPlaceGeoPayload(state.pickup, false),
+          destination: buildPlaceGeoPayload(state.destination, false),
         }),
       });
 
@@ -937,11 +1164,17 @@
     if (fareFeedback) fareFeedback.hidden = true;
   }
 
-  function resetFareComparisonUi() {
-    hideFareFeedback();
+  function resetFareComparisonUi(preserveFeedback = false) {
+    state.lastComparison = null;
+    if (!preserveFeedback) {
+      hideFareFeedback();
+    }
     hideSaveJourneyFeedback();
     state.saveSubmissionToken = null;
     refreshSaveJourneyButtonState();
+    if (fareResultsSubtitle && !preserveFeedback) {
+      fareResultsSubtitle.textContent = "Select a route and vehicle category to compare estimated fares.";
+    }
     if (allCombinationsSection) allCombinationsSection.hidden = true;
     if (allCombinationsTbody) allCombinationsTbody.innerHTML = "";
     if (!providerCardsGrid) return;
@@ -1001,7 +1234,7 @@
     if (fareResultsSubtitle) {
       fareResultsSubtitle.textContent =
         `Model estimates for ${Number(journey.distance_km).toFixed(2)} km, ` +
-        `${Number(journey.duration_minutes).toFixed(1)} min at ` +
+        `${formatDuration(journey.duration_minutes)} at ` +
         `${Number(journey.demand_multiplier || 1.0).toFixed(1)}x demand.`;
     }
 
@@ -1042,7 +1275,7 @@
           );
           appendBreakdownRow(
             list,
-            `Time charge (${Number(journey.duration_minutes).toFixed(1)} min)`,
+            `Time charge (${formatDuration(journey.duration_minutes)})`,
             formatInr(b.time_charge)
           );
           if (b.minimum_fare_applied) {
@@ -1102,9 +1335,15 @@
       });
 
       if (combinationsMeta) {
+        const ineligible = comparisonData.vehicle_feasibility && Array.isArray(comparisonData.vehicle_feasibility.ineligible_vehicles)
+          ? comparisonData.vehicle_feasibility.ineligible_vehicles
+          : [];
+        const excludedSuffix = ineligible.length
+          ? ` · Ineligible for route: ${ineligible.map((v) => v.charAt(0).toUpperCase() + v.slice(1)).join(", ")}`
+          : "";
         combinationsMeta.textContent =
-          `${comparisonData.results.length} combinations · ${comparisonData.currency} · ` +
-          `${Number(journey.demand_multiplier || 1.0).toFixed(1)}x demand`;
+          `${comparisonData.results.length} eligible combinations · ${comparisonData.currency} · ` +
+          `${Number(journey.demand_multiplier || 1.0).toFixed(1)}x demand${excludedSuffix}`;
       }
       allCombinationsSection.hidden = false;
     }
@@ -1129,24 +1368,28 @@
     setFaresLoadingState();
 
     try {
+      const comparePayload = {
+        distance_km: activeRoute.distance_km,
+        duration_minutes: activeRoute.duration_minutes,
+        vehicle: getSelectedVehicleId(),
+        demand_multiplier: validatedDemand,
+        route: {
+          summary: activeRoute.summary || null,
+          route_index: state.activeRouteIndex,
+          pickup_name: state.pickup ? state.pickup.display_name : null,
+          destination_name: state.destination ? state.destination.display_name : null,
+        },
+      };
+      if (state.pickup) comparePayload.pickup = buildPlaceGeoPayload(state.pickup, false);
+      if (state.destination) comparePayload.destination = buildPlaceGeoPayload(state.destination, false);
+
       const response = await fetch("/api/compare", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           Accept: "application/json",
         },
-        body: JSON.stringify({
-          distance_km: activeRoute.distance_km,
-          duration_minutes: activeRoute.duration_minutes,
-          vehicle: getSelectedVehicleId(),
-          demand_multiplier: validatedDemand,
-          route: {
-            summary: activeRoute.summary || null,
-            route_index: state.activeRouteIndex,
-            pickup_name: state.pickup ? state.pickup.display_name : null,
-            destination_name: state.destination ? state.destination.display_name : null,
-          },
-        }),
+        body: JSON.stringify(comparePayload),
       });
       const data = await response.json();
       if (!response.ok || data.status !== "success") {
@@ -1154,10 +1397,11 @@
       }
       renderFareComparisonResults(data);
     } catch (error) {
-      if (providerCardsGrid) {
-        providerCardsGrid.querySelectorAll("[data-fare-skeleton]").forEach((el) => {
-          el.hidden = true;
-        });
+      resetFareComparisonUi(true);
+      resetRecommendationsUi();
+      resetSimulationResultsUi();
+      if (fareResultsSubtitle) {
+        fareResultsSubtitle.textContent = "Fare comparison unavailable for this journey/vehicle selection.";
       }
       showFareFeedback(error.message || "Unable to calculate fare estimates.", "error");
     }
@@ -1213,7 +1457,7 @@
     if (recCheapestMeta) {
       recCheapestMeta.textContent =
         `via ${c.route_name} · ${Number(c.distance_km).toFixed(2)} km · ` +
-        `${Number(c.duration_minutes).toFixed(1)} min`;
+        `${formatDuration(c.duration_minutes)}`;
     }
     if (recCheapestReason) recCheapestReason.textContent = c.explanation || "";
 
@@ -1225,8 +1469,8 @@
     }
     if (recFastestTitle) {
       recFastestTitle.textContent = f.is_tied
-        ? `${f.tied_routes.map((r) => r.route_name).join(" / ")} — ${Number(f.duration_minutes).toFixed(1)} min`
-        : `${f.route_name} — ${Number(f.duration_minutes).toFixed(1)} min`;
+        ? `${f.tied_routes.map((r) => r.route_name).join(" / ")} — ${formatDuration(f.duration_minutes)}`
+        : `${f.route_name} — ${formatDuration(f.duration_minutes)}`;
     }
     if (recFastestMeta) {
       const providerNames = Array.isArray(f.provider_models)
@@ -1251,7 +1495,7 @@
     if (recBestMeta) {
       recBestMeta.textContent =
         `via ${b.route_name} · ${Number(b.distance_km).toFixed(2)} km · ` +
-        `${Number(b.duration_minutes).toFixed(1)} min · P=${Number(b.scores.normalized_price).toFixed(2)}, ` +
+        `${formatDuration(b.duration_minutes)} · P=${Number(b.scores.normalized_price).toFixed(2)}, ` +
         `T=${Number(b.scores.normalized_duration).toFixed(2)}`;
     }
     if (recBestReason) recBestReason.textContent = b.explanation || "";
@@ -1276,17 +1520,21 @@
     }));
 
     try {
+      const recPayload = {
+        routes: routeCandidates,
+        vehicle: getSelectedVehicleId(),
+        demand_multiplier: validatedDemand,
+      };
+      if (state.pickup) recPayload.pickup = buildPlaceGeoPayload(state.pickup, false);
+      if (state.destination) recPayload.destination = buildPlaceGeoPayload(state.destination, false);
+
       const response = await fetch("/api/recommend", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           Accept: "application/json",
         },
-        body: JSON.stringify({
-          routes: routeCandidates,
-          vehicle: getSelectedVehicleId(),
-          demand_multiplier: validatedDemand,
-        }),
+        body: JSON.stringify(recPayload),
       });
       const data = await response.json();
       if (!response.ok || data.status !== "success") {
@@ -1363,7 +1611,7 @@
   function formatRecShort(recObj, isFastest) {
     if (!recObj) return "--";
     if (isFastest) {
-      return `${recObj.route_name} (${Number(recObj.duration_minutes).toFixed(1)} min)`;
+      return `${recObj.route_name} (${formatDuration(recObj.duration_minutes)})`;
     }
     const prefix = recObj.is_tied && Array.isArray(recObj.tied_options)
       ? recObj.tied_options.map((t) => t.provider_name).join("/")
@@ -1396,10 +1644,10 @@
     }
 
     if (simBaselineDuration) {
-      simBaselineDuration.textContent = `${Number(summary.baseline_duration_minutes).toFixed(1)} min`;
+      simBaselineDuration.textContent = formatDuration(summary.baseline_duration_minutes);
     }
     if (simSimulatedDuration) {
-      simSimulatedDuration.textContent = `${Number(summary.simulated_duration_minutes).toFixed(1)} min`;
+      simSimulatedDuration.textContent = formatDuration(summary.simulated_duration_minutes);
     }
     if (simDurationMultipliersMeta) {
       simDurationMultipliersMeta.textContent =
@@ -1407,7 +1655,7 @@
         `${Number(mult.weather_multiplier || 1.0).toFixed(2)}x`;
     }
     if (simAdditionalDelay) {
-      simAdditionalDelay.textContent = `+${Number(summary.additional_delay_minutes).toFixed(1)} min`;
+      simAdditionalDelay.textContent = formatDurationDelta(summary.additional_delay_minutes);
     }
     if (simDelayPercent) {
       simDelayPercent.textContent = `+${Number(summary.delay_percentage).toFixed(1)}%`;
@@ -1512,20 +1760,24 @@
     }));
 
     try {
+      const simPayload = {
+        routes: routeCandidates,
+        vehicle: getSelectedVehicleId(),
+        traffic,
+        weather,
+        demand_multiplier: validatedDemand,
+        selected_route_index: state.activeRouteIndex,
+      };
+      if (state.pickup) simPayload.pickup = buildPlaceGeoPayload(state.pickup, false);
+      if (state.destination) simPayload.destination = buildPlaceGeoPayload(state.destination, false);
+
       const response = await fetch("/api/simulate", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           Accept: "application/json",
         },
-        body: JSON.stringify({
-          routes: routeCandidates,
-          vehicle: getSelectedVehicleId(),
-          traffic,
-          weather,
-          demand_multiplier: validatedDemand,
-          selected_route_index: state.activeRouteIndex,
-        }),
+        body: JSON.stringify(simPayload),
       });
       const data = await response.json();
       if (!response.ok || data.status !== "success") {
@@ -1589,6 +1841,13 @@
         state.pickup = state.destination;
         state.destination = tempLoc;
 
+        if (state.autocompleteErrors) {
+          const tempErr = state.autocompleteErrors.pickup;
+          state.autocompleteErrors.pickup = state.autocompleteErrors.destination;
+          state.autocompleteErrors.destination = tempErr;
+        }
+        hideFormFeedback();
+
         if (state.pickup) {
           setStatusHint(
             pickupStatusEl,
@@ -1596,7 +1855,11 @@
             "selected"
           );
         } else {
-          setStatusHint(pickupStatusEl, "Type at least 2 characters and select a location.", "default");
+          setStatusHint(
+            pickupStatusEl,
+            `Type at least ${MIN_AUTOCOMPLETE_CHARS} characters and select a location.`,
+            "default"
+          );
         }
 
         if (state.destination) {
@@ -1606,7 +1869,11 @@
             "selected"
           );
         } else {
-          setStatusHint(destStatusEl, "Type at least 2 characters and select a location.", "default");
+          setStatusHint(
+            destStatusEl,
+            `Type at least ${MIN_AUTOCOMPLETE_CHARS} characters and select a location.`,
+            "default"
+          );
         }
 
         if (state.pickup && state.destination) {
@@ -1810,15 +2077,15 @@
 
     const payload = {
       submission_token: state.saveSubmissionToken,
-      pickup: {
+      pickup: buildPlaceGeoPayload(state.pickup, true) || {
         name: pickupLabel,
-        latitude: state.pickup ? state.pickup.latitude : null,
-        longitude: state.pickup ? state.pickup.longitude : null,
+        latitude: null,
+        longitude: null,
       },
-      destination: {
+      destination: buildPlaceGeoPayload(state.destination, true) || {
         name: destLabel,
-        latitude: state.destination ? state.destination.latitude : null,
-        longitude: state.destination ? state.destination.longitude : null,
+        latitude: null,
+        longitude: null,
       },
       routes: routeCandidates,
       selected_route_index: state.activeRouteIndex,
@@ -1911,7 +2178,7 @@
   function renderRecommendationText(recObj, type) {
     if (!recObj) return "N/A";
     if (type === "fastest") {
-      return `${recObj.route_name || "Route"} (${Number(recObj.duration_minutes || 0).toFixed(1)} min)`;
+      return `${recObj.route_name || "Route"} (${formatDuration(recObj.duration_minutes)})`;
     }
     const providerLabel = recObj.is_tied && Array.isArray(recObj.tied_options)
       ? recObj.tied_options.map((t) => t.provider_name).join("/")
@@ -1940,7 +2207,7 @@
     const items = [
       ["Pickup", journey.pickup_name],
       ["Destination", journey.destination_name],
-      ["Selected Route", `${journey.route_name} (${Number(journey.distance_km).toFixed(2)} km, ${Number(journey.baseline_duration_minutes).toFixed(1)} min)`],
+      ["Selected Route", `${journey.route_name} (${Number(journey.distance_km).toFixed(2)} km, ${formatDuration(journey.baseline_duration_minutes)})`],
       ["Vehicle & Demand", `${journey.vehicle_name || journey.selected_vehicle} · ${Number(journey.demand_multiplier || 1.0).toFixed(1)}x demand`],
       ["Model Version", journey.fare_model_version || "m4-v1"],
       ["Disclaimer", "Model-based estimates, not live provider quotes."],
@@ -2019,7 +2286,7 @@
         const meta = createEl(
           "p",
           "detail-scenario-meta",
-          `Baseline ${Number(sc.baseline_duration_minutes).toFixed(1)} min -> Simulated ${Number(sc.simulated_duration_minutes).toFixed(1)} min (+${Number(sc.additional_delay_minutes).toFixed(1)} min / +${Number(sc.delay_percentage).toFixed(1)}%)`
+          `Baseline ${formatDuration(sc.baseline_duration_minutes)} -> Simulated ${formatDuration(sc.simulated_duration_minutes)} (${formatDurationDelta(sc.additional_delay_minutes)} / +${Number(sc.delay_percentage).toFixed(1)}%)`
         );
         scBox.appendChild(header);
         scBox.appendChild(meta);
@@ -2105,7 +2372,7 @@
           createEl(
             "span",
             null,
-            `${Number(j.distance_km).toFixed(2)} km · ${Number(j.baseline_duration_minutes).toFixed(1)} min baseline`
+            `${Number(j.distance_km).toFixed(2)} km · ${formatDuration(j.baseline_duration_minutes)} baseline`
           )
         );
         const vehicleDisplay =
@@ -2498,7 +2765,13 @@
       }
 
       if (kpiAvgDistance) kpiAvgDistance.textContent = `${Number(summary.average_distance_km || 0).toFixed(2)} km`;
-      if (kpiAvgDuration) kpiAvgDuration.textContent = `Avg duration ${Number(summary.average_baseline_duration_minutes || 0).toFixed(1)} min`;
+      if (kpiAvgDuration) {
+        kpiAvgDuration.textContent =
+          summary.average_baseline_duration_minutes !== null &&
+          summary.average_baseline_duration_minutes !== undefined
+            ? `Avg duration ${formatDuration(summary.average_baseline_duration_minutes)}`
+            : "Avg duration --";
+      }
       if (kpiAvgSavings) kpiAvgSavings.textContent = formatInr(summary.average_potential_savings_inr || 0);
       if (kpiTotalSavings) {
         kpiTotalSavings.textContent =

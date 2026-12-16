@@ -22,6 +22,7 @@ from ridecompare.simulation_config import (
     WEATHER_CONDITIONS,
     WEATHER_ORDER,
 )
+from ridecompare.utils.duration_formatter import format_duration, format_duration_delta
 
 _TENTH = Decimal("0.1")
 _PAISA = Decimal("0.01")
@@ -383,7 +384,7 @@ class SimulationService:
         if is_baseline:
             impact_summary = (
                 f"Baseline conditions active (Normal traffic, Clear weather, 1.0x demand) on "
-                f"{active_route['route_name']}: {active_route['duration_minutes']:.1f} min estimated travel time."
+                f"{active_route['route_name']}: {format_duration(active_route['duration_minutes'])} estimated travel time."
             )
         else:
             delta_range = (
@@ -395,8 +396,8 @@ class SimulationService:
                 f"{traffic_profile.label} traffic ({float(traffic_profile.multiplier):.2f}x) and "
                 f"{weather_profile.label} weather ({float(weather_profile.multiplier):.2f}x) change "
                 f"simulated duration on {active_route['route_name']} from "
-                f"{active_route['duration_minutes']:.1f} min to {active_route['simulated_duration_minutes']:.1f} min "
-                f"(+{active_route['additional_delay_minutes']:.1f} min, +{active_route['delay_percentage']:.1f}%). "
+                f"{format_duration(active_route['duration_minutes'])} to {format_duration(active_route['simulated_duration_minutes'])} "
+                f"({format_duration_delta(active_route['additional_delay_minutes'])}, +{active_route['delay_percentage']:.1f}%). "
                 f"With {float(_q2(validated_demand)):.1f}x demand, estimated {base_item['vehicle_name']} "
                 f"fares change by +{delta_range} across providers."
             )

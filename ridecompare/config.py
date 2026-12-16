@@ -7,7 +7,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-load_dotenv(BASE_DIR / ".env")
+load_dotenv(BASE_DIR / ".env", override=True)
 
 
 class Config:
@@ -36,7 +36,7 @@ class Config:
     GEOCODING_BASE_URL = os.getenv("GEOCODING_BASE_URL", "https://nominatim.openstreetmap.org")
     GEOCODING_USER_AGENT = os.getenv("GEOCODING_USER_AGENT", "RideCompare-RSBVP/1.0")
     GEOCODING_TIMEOUT_SECONDS = float(os.getenv("GEOCODING_TIMEOUT_SECONDS", "8"))
-    GEOCODING_CACHE_TTL_SECONDS = int(os.getenv("GEOCODING_CACHE_TTL_SECONDS", "300"))
+    GEOCODING_CACHE_TTL_SECONDS = int(os.getenv("GEOCODING_CACHE_TTL_SECONDS", "900"))
     GEOCODING_MAX_RESULTS = int(os.getenv("GEOCODING_MAX_RESULTS", "6"))
 
     ROUTING_PROVIDER = os.getenv("ROUTING_PROVIDER", "google" if GOOGLE_MAPS_SERVER_KEY else "osrm")

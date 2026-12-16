@@ -7,7 +7,9 @@ import re
 from typing import Any
 import requests
 
+from ridecompare.feasibility_config import MSG_NO_ROAD_ROUTE
 from ridecompare.services.cache import TTLCache
+from ridecompare.services.feasibility_service import FeasibilityError, FeasibilityService
 from ridecompare.services.geo_validation import CoordinateValidationError, validate_coordinates
 from ridecompare.services.route_similarity import (
     DEFAULT_SIMILARITY_THRESHOLD,
@@ -51,6 +53,7 @@ class RoutingService:
         similarity_threshold: float = DEFAULT_SIMILARITY_THRESHOLD,
         similarity_sample_count: int = 0,
         session: requests.Session | None = None,
+        feasibility_service: FeasibilityService | None = None,
     ) -> None:
         self.provider = (provider or "osrm").strip().lower()
         self.base_url = base_url.rstrip("/")
@@ -64,6 +67,7 @@ class RoutingService:
         self.similarity_sample_count = int(similarity_sample_count)
         self._cache = TTLCache(ttl_seconds=cache_ttl_seconds, max_size=256)
         self._session = session or requests.Session()
+        self.feasibility_service = feasibility_service or FeasibilityService()
 
     def _is_google(self) -> bool:
         return self.provider in ("google", "google_routes", "routes")
@@ -74,8 +78,10 @@ class RoutingService:
         pickup_lon: Any,
         dest_lat: Any,
         dest_lon: Any,
+        pickup_meta: dict[str, Any] | None = None,
+        destination_meta: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        """Calculate an actual road route between validated pickup and destination coordinates."""
+        """Calculate an actual road route between validated domestic pickup and destination coordinates."""
         try:
             p_lat, p_lon = validate_coordinates(pickup_lat, pickup_lon, label="pickup")
             d_lat, d_lon = validate_coordinates(dest_lat, dest_lon, label="destination")
@@ -85,7 +91,26 @@ class RoutingService:
         if abs(p_lat - d_lat) < 1e-6 and abs(p_lon - d_lon) < 1e-6:
             raise RouteValidationError("Pickup and destination coordinates must be different.")
 
-        cache_key = f"{self.provider}:{p_lat:.5f},{p_lon:.5f}->{d_lat:.5f},{d_lon:.5f}"
+        p_obj = dict(pickup_meta) if isinstance(pickup_meta, dict) else {}
+        p_obj["latitude"] = p_lat
+        p_obj["longitude"] = p_lon
+        d_obj = dict(destination_meta) if isinstance(destination_meta, dict) else {}
+        d_obj["latitude"] = d_lat
+        d_obj["longitude"] = d_lon
+
+        try:
+            geo_check = self.feasibility_service.validate_geography(
+                p_obj, d_obj, require_coordinates=True
+            )
+        except FeasibilityError as exc:
+            raise RouteValidationError(str(exc)) from exc
+
+        p_country_tag = geo_check.get("pickup_country_code") or geo_check.get("pickup_country") or ""
+        d_country_tag = geo_check.get("destination_country_code") or geo_check.get("destination_country") or ""
+        cache_key = (
+            f"{self.provider}:{p_lat:.5f},{p_lon:.5f}({p_country_tag})"
+            f"->{d_lat:.5f},{d_lon:.5f}({d_country_tag})"
+        )
         cached = self._cache.get(cache_key)
         if cached is not None:
             return cached
@@ -97,6 +122,9 @@ class RoutingService:
         else:
             raise RouteProviderError(f"Unsupported routing provider: '{self.provider}'.")
 
+        result["vehicle_feasibility"] = self.feasibility_service.evaluate_all_vehicles(
+            result["distance_km"], result["duration_minutes"]
+        )
         self._cache.set(cache_key, result)
         return result
 
@@ -180,7 +208,7 @@ class RoutingService:
 
         raw_routes = payload.get("routes")
         if raw_routes is None or (isinstance(raw_routes, list) and not raw_routes):
-            raise RouteNotFoundError("No drivable road route was found between the selected locations.")
+            raise RouteNotFoundError(MSG_NO_ROAD_ROUTE)
         if not isinstance(raw_routes, list):
             raise RouteProviderError("Unexpected routes list in Google Routes response.")
 
@@ -324,14 +352,14 @@ class RoutingService:
             raise RouteProviderError(f"Routing provider returned HTTP {response.status_code}.")
 
         if code in ("NoRoute", "NoSegment"):
-            raise RouteNotFoundError("No drivable road route was found between the selected locations.")
+            raise RouteNotFoundError(MSG_NO_ROAD_ROUTE)
         if code != "Ok":
             message = payload.get("message") or f"Routing provider error (code: {code})."
             raise RouteProviderError(str(message))
 
         raw_routes = payload.get("routes")
         if not isinstance(raw_routes, list) or not raw_routes:
-            raise RouteNotFoundError("Routing provider returned no road routes.")
+            raise RouteNotFoundError(MSG_NO_ROAD_ROUTE)
 
         primary = self._normalize_route(raw_routes[0])
         raw_alternatives = [self._normalize_route(alt) for alt in raw_routes[1:]]

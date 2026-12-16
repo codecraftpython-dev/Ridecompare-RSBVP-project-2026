@@ -466,7 +466,7 @@ vm.runInNewContext(fs.readFileSync({json.dumps(str(app_js_path))}, 'utf8'), sand
 
   if (recCalls.length !== 1 || recCalls[0].routes.length !== 2) throw new Error('Expected 1 recommend call with 2 routes');
   if (!elements['rec-cheapest-title'].textContent.includes('Rapido · Cab — ₹200.00')) throw new Error('Wrong cheapest: ' + elements['rec-cheapest-title'].textContent);
-  if (!elements['rec-fastest-title'].textContent.includes('Outer Ring Rd — 20.0 min')) throw new Error('Wrong fastest: ' + elements['rec-fastest-title'].textContent);
+  if (!elements['rec-fastest-title'].textContent.includes('Outer Ring Rd — 20 min')) throw new Error('Wrong fastest: ' + elements['rec-fastest-title'].textContent);
   if (!elements['rec-best-title'].textContent.includes('Rapido · Cab — ₹214.00')) throw new Error('Wrong best overall: ' + elements['rec-best-title'].textContent);
   if (!elements['rec-best-badge'].textContent.includes('0.2574')) throw new Error('Missing score badge: ' + elements['rec-best-badge'].textContent);
 

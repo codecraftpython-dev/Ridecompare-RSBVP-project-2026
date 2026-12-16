@@ -26,6 +26,7 @@ def create_app(config_class: type[Config] = Config) -> Flask:
     # Initialize SQLite database and services
     from ridecompare.db.database import DatabaseManager
     from ridecompare.services.location_service import LocationService
+    from ridecompare.services.feasibility_service import FeasibilityService
     from ridecompare.services.routing_service import RoutingService
     from ridecompare.services.fare_service import FareService
     from ridecompare.services.recommendation_service import RecommendationService
@@ -47,6 +48,8 @@ def create_app(config_class: type[Config] = Config) -> Flask:
         cache_ttl_seconds=app.config["GEOCODING_CACHE_TTL_SECONDS"],
         max_results=app.config["GEOCODING_MAX_RESULTS"],
     )
+    feasibility_service = FeasibilityService()
+    app.extensions["feasibility_service"] = feasibility_service
     app.extensions["routing_service"] = RoutingService(
         provider=app.config["ROUTING_PROVIDER"],
         base_url=app.config["ROUTING_BASE_URL"],
@@ -59,6 +62,7 @@ def create_app(config_class: type[Config] = Config) -> Flask:
         similarity_tolerance_meters=app.config["ROUTE_SIMILARITY_TOLERANCE_METERS"],
         similarity_threshold=app.config["ROUTE_SIMILARITY_THRESHOLD"],
         similarity_sample_count=app.config["ROUTE_SIMILARITY_SAMPLE_COUNT"],
+        feasibility_service=feasibility_service,
     )
     app.extensions["fare_service"] = FareService()
     app.extensions["recommendation_service"] = RecommendationService(
@@ -73,6 +77,7 @@ def create_app(config_class: type[Config] = Config) -> Flask:
         fare_service=app.extensions["fare_service"],
         recommendation_service=app.extensions["recommendation_service"],
         simulation_service=app.extensions["simulation_service"],
+        feasibility_service=feasibility_service,
     )
     app.extensions["analytics_service"] = AnalyticsService(db_manager=db_manager)
 
@@ -84,6 +89,11 @@ def create_app(config_class: type[Config] = Config) -> Flask:
     app.register_blueprint(api_bp, url_prefix="/api")
 
     _register_error_handlers(app)
+
+    from ridecompare.utils.duration_formatter import format_duration
+
+    app.jinja_env.filters["format_duration"] = format_duration
+    app.jinja_env.globals["format_duration"] = format_duration
     return app
 
 

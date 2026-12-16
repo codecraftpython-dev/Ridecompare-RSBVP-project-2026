@@ -576,7 +576,7 @@ vm.runInNewContext(fs.readFileSync({json.dumps(str(app_js_path))}, 'utf8'), sand
   if (chips.length !== 2) throw new Error('Expected 2 chips, got ' + chips.length);
   if (!chips[0].classList.contains('active')) throw new Error('Primary chip not active initially');
   if (elements['route-distance-value'].textContent !== '231.70 km') throw new Error('Wrong primary distance');
-  if (elements['route-duration-value'].textContent !== '271.0 min') throw new Error('Wrong primary duration');
+  if (elements['route-duration-value'].textContent !== '4 hr 31 min') throw new Error('Wrong primary duration');
   if (!elements['form-feedback'].textContent.includes('Yamuna Expy')) throw new Error('Missing primary summary');
 
   // Switch to retained Alternative 1 (NH 44)
@@ -587,7 +587,7 @@ vm.runInNewContext(fs.readFileSync({json.dumps(str(app_js_path))}, 'utf8'), sand
   if (!updatedChips[1].classList.contains('active') || updatedChips[1].getAttribute('aria-pressed') !== 'true') {{
     throw new Error('Alternative chip not styled active after click');
   }}
-  if (elements['route-duration-value'].textContent !== '293.0 min') throw new Error('Duration did not update');
+  if (elements['route-duration-value'].textContent !== '4 hr 53 min') throw new Error('Duration did not update');
   if (!elements['form-feedback'].textContent.includes('NH 44')) throw new Error('Summary did not update');
   const activeLines = createdPolylines.slice(-2).filter(p => p.opts.strokeColor === '#059669');
   if (activeLines.length !== 1 || activeLines[0].opts.path[1].lng !== 77.55) {{

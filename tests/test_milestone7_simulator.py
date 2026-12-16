@@ -502,7 +502,7 @@ vm.runInNewContext(fs.readFileSync({json.dumps(str(app_js_path))}, 'utf8'), sand
   await new Promise(r => setTimeout(r, 70));
 
   if (simCalls.length !== 1) throw new Error('Expected 1 simulate call');
-  if (elements['sim-baseline-duration'].textContent !== '20.0 min') throw new Error('Wrong baseline duration');
+  if (elements['sim-baseline-duration'].textContent !== '20 min') throw new Error('Wrong baseline duration');
   if (elements['sim-simulated-duration'].textContent !== '34.5 min') throw new Error('Wrong simulated duration');
   if (elements['sim-additional-delay'].textContent !== '+14.5 min') throw new Error('Wrong delay');
   if (elements['sim-delay-percent'].textContent !== '+72.5%') throw new Error('Wrong delay %');
@@ -521,7 +521,7 @@ vm.runInNewContext(fs.readFileSync({json.dumps(str(app_js_path))}, 'utf8'), sand
   if (elements['sim-traffic-select'].value !== 'normal') throw new Error('Traffic not reset');
   if (elements['sim-weather-select'].value !== 'clear') throw new Error('Weather not reset');
   if (elements['demand-multiplier-input'].value !== '1.0') throw new Error('Demand not reset');
-  if (elements['sim-additional-delay'].textContent !== '+0.0 min') throw new Error('Baseline reset did not clear delay');
+  if (elements['sim-additional-delay'].textContent !== '+0 min') throw new Error('Baseline reset did not clear delay');
   if (elements['simulator-results-panel'].classList.contains('sim-stale')) throw new Error('Stale state not cleared on reset');
   console.log('MILESTONE7_UI_OK');
 }})().catch(err => {{ console.error(err); process.exit(1); }});
