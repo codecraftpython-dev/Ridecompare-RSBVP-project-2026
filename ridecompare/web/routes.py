@@ -38,6 +38,7 @@ def _base_context(active_page: str, page_title: str) -> dict:
             and current_app.config.get("DEMO_MODE_DEFAULT_ACTIVE", False)
         ),
         "demo_disclaimer": DEMO_DATA_DISCLAIMER,
+        "gemini_ai_configured": bool(str(current_app.config.get("GEMINI_API_KEY") or "").strip()),
     }
 
 

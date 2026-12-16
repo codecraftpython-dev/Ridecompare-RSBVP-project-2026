@@ -36,6 +36,7 @@ def create_app(config_class: type[Config] = Config) -> Flask:
     from ridecompare.services.research_service import ResearchService
     from ridecompare.services.demo_service import DemoService
     from ridecompare.services.feedback_service import FeedbackService
+    from ridecompare.services.gemini_service import GeminiService
 
     db_manager = DatabaseManager(app.config["DATABASE_PATH"])
     db_manager.initialize()
@@ -97,6 +98,12 @@ def create_app(config_class: type[Config] = Config) -> Flask:
         feasibility_service=feasibility_service,
     )
     app.extensions["feedback_service"] = FeedbackService(db_manager=db_manager)
+    app.extensions["gemini_service"] = GeminiService(
+        api_key=app.config["GEMINI_API_KEY"],
+        model=app.config["GEMINI_MODEL"],
+        base_url=app.config["GEMINI_API_BASE_URL"],
+        timeout_seconds=app.config["GEMINI_TIMEOUT_SECONDS"],
+    )
 
     # Register blueprints
     from ridecompare.web.routes import web_bp

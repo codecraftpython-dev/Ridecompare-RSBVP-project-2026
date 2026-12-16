@@ -144,6 +144,26 @@
   const demoFallbackSwitchBtn = document.getElementById("demo-fallback-switch-btn");
   const offlineRouteMapEl = document.getElementById("offline-route-map");
 
+  const aiInsightsPanel = document.getElementById("ai-insights-panel");
+  const aiInsightsBadge = document.getElementById("ai-insights-badge");
+  const aiInsightsRefreshBtn = document.getElementById("ai-insights-refresh-btn");
+  const aiInsightsBtnLabel = document.getElementById("ai-insights-btn-label");
+  const aiInsightsStatus = document.getElementById("ai-insights-status");
+  const aiInsightsLoading = document.getElementById("ai-insights-loading");
+  const aiInsightsPlaceholder = document.getElementById("ai-insights-placeholder");
+  const aiInsightsBody = document.getElementById("ai-insights-body");
+  const aiInsightSummary = document.getElementById("ai-insight-summary");
+  const aiInsightCheapest = document.getElementById("ai-insight-cheapest");
+  const aiInsightFastest = document.getElementById("ai-insight-fastest");
+  const aiInsightBest = document.getElementById("ai-insight-best");
+  const aiInsightSimulation = document.getElementById("ai-insight-simulation");
+  const aiInsightTakeaway = document.getElementById("ai-insight-takeaway");
+  const aiInsightDisclaimer = document.getElementById("ai-insight-disclaimer");
+
+  const aiConfig = window.RIDECOMPARE_AI_CONFIG || {
+    configured: false,
+  };
+
   const mapConfig = window.RIDECOMPARE_MAP_CONFIG || {
     provider: "leaflet",
     demoModeAvailable: false,
@@ -167,6 +187,9 @@
     activeRouteIndex: 0,
     demandMultiplier: 1.0,
     lastComparison: null,
+    lastRecommendation: null,
+    aiInsightSeq: 0,
+    aiChatHistory: [],
     saveSubmissionToken: null,
     savedFingerprint: null,
     isSavingJourney: false,
@@ -835,6 +858,9 @@
     showFormFeedback(formatRouteFeedback(state.routes[idx], idx), "info");
     await Promise.all([compareFaresForActiveRoute(), recommendForAvailableRoutes()]);
     await syncSimulationAfterContextChange();
+    if (typeof window.refreshRideCompareAiInsights === "function") {
+      window.refreshRideCompareAiInsights();
+    }
   }
 
   function renderAlternativesBar() {
@@ -1330,6 +1356,9 @@
     resetRecommendationsUi();
     resetSimulationResultsUi();
     refreshSaveJourneyButtonState();
+    if (typeof window.syncRideCompareAiMode === "function") {
+      window.syncRideCompareAiMode();
+    }
 
     if (isDemo && !state.demoJourneys.length) {
       loadDemoJourneysCatalog();
@@ -1391,10 +1420,14 @@
     } catch (error) {
       state.routes = [];
       state.lastComparison = null;
+      clearPersistedAiContext();
       resetFareComparisonUi();
       resetRecommendationsUi();
       resetSimulationResultsUi();
       refreshSaveJourneyButtonState();
+      if (typeof window.syncRideCompareAiContext === "function") {
+        window.syncRideCompareAiContext();
+      }
       updateRouteMetrics(null);
       if (alternativesBar) alternativesBar.hidden = true;
       const message = error.message || "Unable to load demo route.";
@@ -1480,13 +1513,20 @@
       showFormFeedback(formatRouteFeedback(primary, 0), "info");
       resetSimulationResultsUi();
       await Promise.all([compareFaresForActiveRoute(), recommendForAvailableRoutes()]);
+      if (typeof window.refreshRideCompareAiInsights === "function") {
+        window.refreshRideCompareAiInsights();
+      }
     } catch (error) {
       state.routes = [];
       state.lastComparison = null;
+      clearPersistedAiContext();
       resetFareComparisonUi();
       resetRecommendationsUi();
       resetSimulationResultsUi();
       refreshSaveJourneyButtonState();
+      if (typeof window.syncRideCompareAiContext === "function") {
+        window.syncRideCompareAiContext();
+      }
       updateRouteMetrics(null);
       if (alternativesBar) alternativesBar.hidden = true;
       const message = error.message || "Unable to fetch road route.";
@@ -1705,6 +1745,9 @@
       hideSaveJourneyFeedback();
     }
     refreshSaveJourneyButtonState();
+    if (typeof window.syncRideCompareAiContext === "function") {
+      window.syncRideCompareAiContext();
+    }
   }
 
   async function compareFaresForActiveRoute() {
@@ -1749,9 +1792,13 @@
       }
       renderFareComparisonResults(data);
     } catch (error) {
+      clearPersistedAiContext();
       resetFareComparisonUi(true);
       resetRecommendationsUi();
       resetSimulationResultsUi();
+      if (typeof window.syncRideCompareAiContext === "function") {
+        window.syncRideCompareAiContext();
+      }
       if (fareResultsSubtitle) {
         fareResultsSubtitle.textContent = "Fare comparison unavailable for this journey/vehicle selection.";
       }
@@ -1763,6 +1810,7 @@
      Recommendation Flow (POST /api/recommend)
   ------------------------------------------------------- */
   function resetRecommendationsUi() {
+    state.lastRecommendation = null;
     if (recCheapestCard) recCheapestCard.classList.remove("rec-active");
     if (recFastestCard) recFastestCard.classList.remove("rec-active");
     if (recBestCard) recBestCard.classList.remove("rec-active");
@@ -1794,6 +1842,7 @@
 
   function renderRecommendations(data) {
     if (!data || !data.cheapest || !data.fastest || !data.best_overall) return;
+    state.lastRecommendation = data;
 
     const c = data.cheapest;
     if (recCheapestCard) recCheapestCard.classList.add("rec-active");
@@ -1851,6 +1900,9 @@
         `T=${Number(b.scores.normalized_duration).toFixed(2)}`;
     }
     if (recBestReason) recBestReason.textContent = b.explanation || "";
+    if (typeof window.syncRideCompareAiContext === "function") {
+      window.syncRideCompareAiContext();
+    }
   }
 
   async function recommendForAvailableRoutes() {
@@ -2078,6 +2130,9 @@
       hideSaveJourneyFeedback();
     }
     refreshSaveJourneyButtonState();
+    if (typeof window.syncRideCompareAiContext === "function") {
+      window.syncRideCompareAiContext();
+    }
   }
 
   async function runSimulation() {
@@ -2136,6 +2191,9 @@
         throw new Error(data.message || `Simulation failed (HTTP ${response.status}).`);
       }
       renderSimulationResults(data);
+      if (typeof window.refreshRideCompareAiInsights === "function") {
+        window.refreshRideCompareAiInsights();
+      }
     } catch (error) {
       showSimFeedback(simStatusBanner, error.message || "Unable to run scenario simulation.", "error");
       showSimFeedback(simFeedback, error.message || "Unable to run scenario simulation.", "error");
@@ -2248,6 +2306,9 @@
           compareFaresForActiveRoute();
           recommendForAvailableRoutes();
           syncSimulationAfterContextChange();
+          if (typeof window.refreshRideCompareAiInsights === "function") {
+            window.refreshRideCompareAiInsights();
+          }
         }
       });
     });
@@ -4183,5 +4244,677 @@
         if (fbSubmitLabel) fbSubmitLabel.textContent = "Submit Feedback";
       }
     });
+  }
+
+  /* -------------------------------------------------------
+     Google Gemini AI Integration: Ride Insights + Floating Chat
+  ------------------------------------------------------- */
+  const aiChatFab = document.getElementById("ai-chat-fab");
+  const aiChatPanel = document.getElementById("ai-chat-panel");
+  const aiChatCloseBtn = document.getElementById("ai-chat-close-btn");
+  const aiChatClearBtn = document.getElementById("ai-chat-clear-btn");
+  const aiChatStatusBadge = document.getElementById("ai-chat-status-badge");
+  const aiChatOfflineBanner = document.getElementById("ai-chat-offline-banner");
+  const aiChatMessages = document.getElementById("ai-chat-messages");
+  const aiChatTyping = document.getElementById("ai-chat-typing");
+  const aiChatForm = document.getElementById("ai-chat-form");
+  const aiChatInput = document.getElementById("ai-chat-input");
+  const aiChatSendBtn = document.getElementById("ai-chat-send-btn");
+
+  const AI_CONTEXT_STORAGE_KEY = "ridecompare_active_ai_context_v1";
+
+  function readPersistedAiContext() {
+    try {
+      if (typeof sessionStorage === "undefined" || !sessionStorage) return null;
+      const raw = sessionStorage.getItem(AI_CONTEXT_STORAGE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== "object" || parsed.is_demo || parsed.mode === "demo") {
+        return null;
+      }
+      if (!Array.isArray(parsed.providers) || !parsed.providers.length) {
+        return null;
+      }
+      return parsed;
+    } catch (_err) {
+      return null;
+    }
+  }
+
+  function writePersistedAiContext(ctx) {
+    try {
+      if (typeof sessionStorage === "undefined" || !sessionStorage) return;
+      if (!ctx || ctx.is_demo || ctx.mode === "demo") {
+        sessionStorage.removeItem(AI_CONTEXT_STORAGE_KEY);
+        return;
+      }
+      sessionStorage.setItem(AI_CONTEXT_STORAGE_KEY, JSON.stringify(ctx));
+    } catch (_err) {
+      // Ignore storage quota/privacy mode errors cleanly
+    }
+  }
+
+  function clearPersistedAiContext() {
+    try {
+      if (typeof sessionStorage === "undefined" || !sessionStorage) return;
+      sessionStorage.removeItem(AI_CONTEXT_STORAGE_KEY);
+    } catch (_err) {
+      // Ignore storage errors cleanly
+    }
+  }
+
+  function buildInMemoryAiComparisonContext() {
+    if (state.activeMode === "demo" || !state.routes.length || !state.lastComparison) {
+      return null;
+    }
+    const activeRoute = state.routes[state.activeRouteIndex] || {};
+    const vehicle = getSelectedVehicleId();
+    const byVeh = state.lastComparison.by_vehicle || {};
+    const providers = Array.isArray(byVeh[vehicle]) ? byVeh[vehicle] : [];
+    if (!providers.length) return null;
+
+    const pickupName = state.pickup
+      ? state.pickup.display_name || state.pickup.name || ""
+      : (pickupInput && pickupInput.value ? pickupInput.value.trim() : "");
+    const destName = state.destination
+      ? state.destination.display_name || state.destination.name || ""
+      : (destinationInput && destinationInput.value ? destinationInput.value.trim() : "");
+
+    const ctx = {
+      mode: "live",
+      is_demo: false,
+      pickup_name: pickupName,
+      destination_name: destName,
+      route_name: activeRoute.summary || (state.activeRouteIndex === 0 ? "Primary Route" : `Alternative ${state.activeRouteIndex}`),
+      routes_evaluated: state.routes.length,
+      available_routes: state.routes.slice(0, 4).map((r, idx) => ({
+        route_index: idx,
+        route_name: r.summary || (idx === 0 ? "Primary Route" : `Alternative ${idx}`),
+        distance_km: r.distance_km,
+        duration_minutes: r.duration_minutes,
+      })),
+      distance_km: activeRoute.distance_km,
+      duration_minutes: activeRoute.duration_minutes,
+      vehicle,
+      demand_multiplier: state.demandMultiplier,
+      providers,
+      recommendations: state.lastRecommendation
+        ? {
+            cheapest: state.lastRecommendation.cheapest || null,
+            fastest: state.lastRecommendation.fastest || null,
+            best_overall: state.lastRecommendation.best_overall || null,
+          }
+        : {},
+    };
+
+    if (
+      state.simulation &&
+      state.simulation.hasResult &&
+      !state.simulation.isStale &&
+      state.simulation.lastResult &&
+      state.simulation.lastResult.comparison_summary
+    ) {
+      const sim = state.simulation.lastResult;
+      const sum = sim.comparison_summary;
+      const sc = sim.scenario || {};
+      ctx.simulation = {
+        traffic_condition: sc.traffic_label || sc.traffic || "",
+        weather_condition: sc.weather_label || sc.weather || "",
+        demand_multiplier: sc.demand_multiplier || state.demandMultiplier,
+        baseline_duration_minutes: sum.baseline_duration_minutes,
+        simulated_duration_minutes: sum.simulated_duration_minutes,
+        additional_delay_minutes: sum.additional_delay_minutes,
+        delay_percentage: sum.delay_percentage,
+        impact_summary: sum.impact_summary || "",
+      };
+    }
+
+    return ctx;
+  }
+
+  function buildAiComparisonContext() {
+    if (state.activeMode === "demo") {
+      return null;
+    }
+    return buildInMemoryAiComparisonContext() || readPersistedAiContext();
+  }
+
+  function showAiInsightsAlert(msg, variant) {
+    if (!aiInsightsStatus) return;
+    aiInsightsStatus.textContent = msg;
+    let cls = "alert-info";
+    if (variant === "error") cls = "alert-error";
+    if (variant === "warning") cls = "alert-warning";
+    aiInsightsStatus.className = `alert-box ${cls}`;
+    aiInsightsStatus.hidden = false;
+  }
+
+  function hideAiInsightsAlert() {
+    if (aiInsightsStatus) aiInsightsStatus.hidden = true;
+  }
+
+  function syncAiChatModeBanner() {
+    const isDemo = state.activeMode === "demo";
+    if (aiChatStatusBadge) {
+      if (isDemo) {
+        aiChatStatusBadge.textContent = "Offline Demo";
+        aiChatStatusBadge.className = "badge badge-warning";
+      } else if (aiConfig.configured) {
+        aiChatStatusBadge.textContent = "Online";
+        aiChatStatusBadge.className = "badge badge-online";
+      } else {
+        aiChatStatusBadge.textContent = "Not Configured";
+        aiChatStatusBadge.className = "badge badge-neutral";
+      }
+    }
+    if (aiChatOfflineBanner) {
+      if (isDemo) {
+        aiChatOfflineBanner.textContent =
+          "Online Gemini AI is unavailable while Offline Demo Mode is active. Offline route comparisons and simulator features continue working normally.";
+        aiChatOfflineBanner.className = "ai-chat-banner ai-chat-banner-warning";
+        aiChatOfflineBanner.hidden = false;
+      } else if (!aiConfig.configured) {
+        aiChatOfflineBanner.textContent =
+          "Gemini API key is not configured on the server yet. Add GEMINI_API_KEY in .env to enable AI responses.";
+        aiChatOfflineBanner.className = "ai-chat-banner";
+        aiChatOfflineBanner.hidden = false;
+      } else {
+        aiChatOfflineBanner.hidden = true;
+      }
+    }
+  }
+
+  function syncActiveAiContext() {
+    if (state.activeMode === "demo") {
+      clearPersistedAiContext();
+      window.RIDECOMPARE_ACTIVE_AI_CONTEXT = null;
+      syncAiChatModeBanner();
+      return;
+    }
+    const inMemory = buildInMemoryAiComparisonContext();
+    if (inMemory) {
+      writePersistedAiContext(inMemory);
+    }
+    window.RIDECOMPARE_ACTIVE_AI_CONTEXT = inMemory || readPersistedAiContext();
+    syncAiChatModeBanner();
+  }
+
+  function resetAiInsightsUi() {
+    if (!aiInsightsPanel) return;
+    if (aiInsightsLoading) aiInsightsLoading.hidden = true;
+    if (aiInsightsBody) aiInsightsBody.hidden = true;
+    hideAiInsightsAlert();
+
+    if (state.activeMode === "demo") {
+      clearPersistedAiContext();
+      if (aiInsightsBadge) {
+        aiInsightsBadge.textContent = "Offline Demo";
+        aiInsightsBadge.className = "badge badge-warning";
+      }
+      if (aiInsightsRefreshBtn) aiInsightsRefreshBtn.disabled = true;
+      if (aiInsightsBtnLabel) aiInsightsBtnLabel.textContent = "Unavailable Offline";
+      if (aiInsightsPlaceholder) aiInsightsPlaceholder.hidden = true;
+      showAiInsightsAlert(
+        "Online Gemini AI Insights are unavailable while Offline Demo Mode is active. All offline sample comparisons, rankings, and scenario simulations work normally.",
+        "warning"
+      );
+      syncActiveAiContext();
+      return;
+    }
+
+    const ctx = buildInMemoryAiComparisonContext();
+    if (!ctx) {
+      if (aiInsightsBadge) {
+        aiInsightsBadge.textContent = "Awaiting Comparison";
+        aiInsightsBadge.className = "badge badge-neutral";
+      }
+      if (aiInsightsRefreshBtn) aiInsightsRefreshBtn.disabled = true;
+      if (aiInsightsBtnLabel) aiInsightsBtnLabel.textContent = "Generate AI Insights";
+      if (aiInsightsPlaceholder) aiInsightsPlaceholder.hidden = false;
+    } else {
+      if (aiInsightsBadge) {
+        aiInsightsBadge.textContent = aiConfig.configured ? "Ready" : "Key Required";
+        aiInsightsBadge.className = `badge ${aiConfig.configured ? "badge-info" : "badge-neutral"}`;
+      }
+      if (aiInsightsRefreshBtn) aiInsightsRefreshBtn.disabled = false;
+      if (aiInsightsBtnLabel) aiInsightsBtnLabel.textContent = "Generate AI Insights";
+      if (aiInsightsPlaceholder) aiInsightsPlaceholder.hidden = false;
+    }
+    syncActiveAiContext();
+  }
+
+  async function requestAiRideInsights(options) {
+    if (!aiInsightsPanel) return;
+    const isManual = Boolean(options && options.manual);
+
+    if (state.activeMode === "demo") {
+      resetAiInsightsUi();
+      return;
+    }
+
+    const ctx = buildAiComparisonContext();
+    if (!ctx) {
+      resetAiInsightsUi();
+      return;
+    }
+
+    if (!isManual && !aiConfig.configured) {
+      resetAiInsightsUi();
+      return;
+    }
+
+    const seq = ++state.aiInsightSeq;
+    hideAiInsightsAlert();
+    if (aiInsightsPlaceholder) aiInsightsPlaceholder.hidden = true;
+    if (aiInsightsLoading) aiInsightsLoading.hidden = false;
+    if (aiInsightsRefreshBtn) aiInsightsRefreshBtn.disabled = true;
+    if (aiInsightsBtnLabel) aiInsightsBtnLabel.textContent = "Generating...";
+    if (aiInsightsBadge) {
+      aiInsightsBadge.textContent = "Analyzing...";
+      aiInsightsBadge.className = "badge badge-info";
+    }
+
+    try {
+      const resp = await fetch("/api/ai/ride-insight", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({ mode: "live", context: ctx }),
+      });
+      const data = await resp.json();
+      if (seq !== state.aiInsightSeq) return;
+      if (!resp.ok || data.status !== "success" || !data.insight) {
+        throw new Error(data.message || `AI insights unavailable (HTTP ${resp.status}).`);
+      }
+
+      const ins = data.insight;
+      if (aiInsightSummary) aiInsightSummary.textContent = ins.comparison_summary || "";
+      if (aiInsightCheapest) aiInsightCheapest.textContent = ins.cheapest_explanation || "";
+      if (aiInsightFastest) aiInsightFastest.textContent = ins.fastest_explanation || "";
+      if (aiInsightBest) aiInsightBest.textContent = ins.best_overall_explanation || "";
+      if (aiInsightSimulation) aiInsightSimulation.textContent = ins.simulation_note || "";
+      if (aiInsightTakeaway) aiInsightTakeaway.textContent = ins.practical_takeaway || "";
+      if (aiInsightDisclaimer) aiInsightDisclaimer.textContent = data.disclaimer || "";
+
+      if (aiInsightsBody) aiInsightsBody.hidden = false;
+      if (aiInsightsBadge) {
+        aiInsightsBadge.textContent = data.model ? `Gemini · ${data.model}` : "Gemini Ready";
+        aiInsightsBadge.className = "badge badge-teal";
+      }
+      if (aiInsightsBtnLabel) aiInsightsBtnLabel.textContent = "Refresh Insights";
+    } catch (err) {
+      if (seq !== state.aiInsightSeq) return;
+      if (aiInsightsBody) aiInsightsBody.hidden = true;
+      showAiInsightsAlert(err.message || "Unable to load Gemini AI insights right now.", "error");
+      if (aiInsightsBadge) {
+        aiInsightsBadge.textContent = "Unavailable";
+        aiInsightsBadge.className = "badge badge-neutral";
+      }
+      if (aiInsightsBtnLabel) aiInsightsBtnLabel.textContent = "Retry AI Insights";
+    } finally {
+      if (seq === state.aiInsightSeq) {
+        if (aiInsightsLoading) aiInsightsLoading.hidden = true;
+        if (aiInsightsRefreshBtn && state.activeMode !== "demo" && buildAiComparisonContext()) {
+          aiInsightsRefreshBtn.disabled = false;
+        }
+      }
+    }
+  }
+
+  window.syncRideCompareAiContext = function () {
+    syncActiveAiContext();
+  };
+
+  window.syncRideCompareAiMode = function () {
+    state.aiInsightSeq += 1;
+    resetAiInsightsUi();
+  };
+
+  window.refreshRideCompareAiInsights = function () {
+    syncActiveAiContext();
+    if (state.activeMode === "demo") {
+      resetAiInsightsUi();
+      return;
+    }
+    if (aiConfig.configured) {
+      requestAiRideInsights({ manual: false });
+    } else {
+      resetAiInsightsUi();
+    }
+  };
+
+  if (aiInsightsRefreshBtn) {
+    aiInsightsRefreshBtn.addEventListener("click", () => {
+      requestAiRideInsights({ manual: true });
+    });
+  }
+
+  if (aiInsightsPanel) {
+    resetAiInsightsUi();
+  }
+
+  /* -------------------------------------------------------
+     Floating AI Assistant Chat Panel (All Pages)
+  ------------------------------------------------------- */
+  if (aiChatFab && aiChatPanel) {
+    let aiChatCloseTimer = null;
+
+    function appendTextNodeSafe(parentEl, str) {
+      if (!parentEl || !str) return;
+      if (typeof document.createTextNode === "function") {
+        parentEl.appendChild(document.createTextNode(str));
+      } else {
+        const span = document.createElement("span");
+        span.textContent = str;
+        parentEl.appendChild(span);
+      }
+    }
+
+    function appendInlineMarkdown(parentEl, rawText) {
+      const tokenRe = /(\*\*[^*]+\*\*|__[^_]+__|`[^`]+`)/g;
+      let lastIndex = 0;
+      let match;
+      while ((match = tokenRe.exec(rawText)) !== null) {
+        if (match.index > lastIndex) {
+          appendTextNodeSafe(parentEl, rawText.slice(lastIndex, match.index));
+        }
+        const token = match[0];
+        if (token.startsWith("**") || token.startsWith("__")) {
+          const strong = document.createElement("strong");
+          strong.textContent = token.slice(2, -2);
+          parentEl.appendChild(strong);
+        } else if (token.startsWith("`")) {
+          const code = document.createElement("code");
+          code.className = "ai-md-code";
+          code.textContent = token.slice(1, -1);
+          parentEl.appendChild(code);
+        }
+        lastIndex = tokenRe.lastIndex;
+      }
+      if (lastIndex < rawText.length) {
+        appendTextNodeSafe(parentEl, rawText.slice(lastIndex));
+      }
+    }
+
+    function renderSafeAiMarkdown(containerEl, markdownText) {
+      const normalized = String(markdownText || "")
+        .replace(/\r\n/g, "\n")
+        .replace(/\r/g, "\n")
+        .trim();
+      containerEl.innerHTML = "";
+      if (!normalized) {
+        return;
+      }
+
+      const lines = normalized.split("\n");
+      let listEl = null;
+      let listType = null;
+      let paragraphLines = [];
+
+      function flushParagraph() {
+        if (!paragraphLines.length) return;
+        const p = document.createElement("p");
+        p.className = "ai-md-p";
+        paragraphLines.forEach((line, idx) => {
+          if (idx > 0) {
+            p.appendChild(document.createElement("br"));
+          }
+          appendInlineMarkdown(p, line);
+        });
+        containerEl.appendChild(p);
+        paragraphLines = [];
+      }
+
+      function flushList() {
+        if (listEl) {
+          containerEl.appendChild(listEl);
+          listEl = null;
+          listType = null;
+        }
+      }
+
+      lines.forEach((rawLine) => {
+        const line = rawLine.trim();
+        if (!line) {
+          flushParagraph();
+          flushList();
+          return;
+        }
+
+        const headingMatch = line.match(/^(#{1,4})\s+(.+)$/);
+        if (headingMatch) {
+          flushParagraph();
+          flushList();
+          const level = headingMatch[1].length;
+          const heading = document.createElement(level <= 2 ? "h4" : "h5");
+          heading.className = level <= 2 ? "ai-md-heading" : "ai-md-subheading";
+          appendInlineMarkdown(heading, headingMatch[2]);
+          containerEl.appendChild(heading);
+          return;
+        }
+
+        const ulMatch = line.match(/^[-*+•]\s+(.+)$/);
+        if (ulMatch) {
+          flushParagraph();
+          if (!listEl || listType !== "ul") {
+            flushList();
+            listEl = document.createElement("ul");
+            listEl.className = "ai-md-list";
+            listType = "ul";
+          }
+          const li = document.createElement("li");
+          appendInlineMarkdown(li, ulMatch[1]);
+          listEl.appendChild(li);
+          return;
+        }
+
+        const olMatch = line.match(/^\d+[.)]\s+(.+)$/);
+        if (olMatch) {
+          flushParagraph();
+          if (!listEl || listType !== "ol") {
+            flushList();
+            listEl = document.createElement("ol");
+            listEl.className = "ai-md-list ai-md-list-ordered";
+            listType = "ol";
+          }
+          const li = document.createElement("li");
+          appendInlineMarkdown(li, olMatch[1]);
+          listEl.appendChild(li);
+          return;
+        }
+
+        flushList();
+        paragraphLines.push(line);
+      });
+
+      flushParagraph();
+      flushList();
+    }
+
+    function appendChatBubble(role, text, extraClass) {
+      if (!aiChatMessages) return;
+      const wrapper = document.createElement("div");
+      wrapper.className = `ai-msg ${role === "user" ? "ai-msg-user" : "ai-msg-assistant"}${extraClass ? ` ${extraClass}` : ""}`;
+      const roleEl = document.createElement("span");
+      roleEl.className = "ai-msg-role";
+      if (role === "user") {
+        roleEl.textContent = "You";
+      } else {
+        const avatar = document.createElement("img");
+        avatar.className = "ai-msg-avatar";
+        avatar.src = aiConfig.aiLogoUrl || "/static/images/ridecompare-ai-logo.svg";
+        avatar.alt = "";
+        avatar.width = 16;
+        avatar.height = 16;
+        const roleLabel = document.createElement("span");
+        roleLabel.textContent = "RideCompare AI";
+        roleEl.appendChild(avatar);
+        roleEl.appendChild(roleLabel);
+      }
+      const bubble = document.createElement("div");
+      bubble.className = "ai-msg-bubble";
+      if (role === "user") {
+        bubble.textContent = text;
+      } else {
+        renderSafeAiMarkdown(bubble, text);
+      }
+      wrapper.appendChild(roleEl);
+      wrapper.appendChild(bubble);
+      aiChatMessages.appendChild(wrapper);
+      aiChatMessages.scrollTop = aiChatMessages.scrollHeight;
+    }
+
+    function setChatOpen(isOpen) {
+      if (aiChatCloseTimer) {
+        clearTimeout(aiChatCloseTimer);
+        aiChatCloseTimer = null;
+      }
+      const reducedMotion =
+        typeof window.matchMedia === "function" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+      aiChatFab.hidden = isOpen;
+      aiChatFab.setAttribute("aria-expanded", String(isOpen));
+
+      if (isOpen) {
+        aiChatPanel.hidden = false;
+        aiChatPanel.classList.remove("is-closing");
+        syncAiChatModeBanner();
+        if (aiChatMessages) aiChatMessages.scrollTop = aiChatMessages.scrollHeight;
+        if (typeof window.requestAnimationFrame === "function" && !reducedMotion) {
+          window.requestAnimationFrame(() => {
+            aiChatPanel.classList.add("is-open");
+          });
+        } else {
+          aiChatPanel.classList.add("is-open");
+        }
+        if (aiChatInput && typeof aiChatInput.focus === "function") {
+          aiChatInput.focus();
+        }
+        return;
+      }
+
+      aiChatPanel.classList.remove("is-open");
+      if (reducedMotion || typeof window.requestAnimationFrame !== "function") {
+        aiChatPanel.classList.remove("is-closing");
+        aiChatPanel.hidden = true;
+      } else {
+        aiChatPanel.classList.add("is-closing");
+        aiChatCloseTimer = setTimeout(() => {
+          aiChatPanel.hidden = true;
+          aiChatPanel.classList.remove("is-closing");
+          aiChatCloseTimer = null;
+        }, 180);
+      }
+    }
+
+    function clearChatHistory() {
+      state.aiChatHistory = [];
+      if (!aiChatMessages) return;
+      aiChatMessages.innerHTML = "";
+      appendChatBubble(
+        "assistant",
+        "Conversation cleared. Ask me how RideCompare estimates INR fares, compares Bike, Auto, and Cab routes, or ranks Cheapest, Fastest, and Best Overall."
+      );
+    }
+
+    async function sendChatQuestion(questionText) {
+      const cleaned = String(questionText || "").trim();
+      if (!cleaned) return;
+      if (cleaned.length > 500) {
+        appendChatBubble("assistant", "Please keep questions under 500 characters.", "ai-msg-error");
+        return;
+      }
+
+      appendChatBubble("user", cleaned);
+      if (aiChatInput) aiChatInput.value = "";
+
+      if (state.activeMode === "demo") {
+        appendChatBubble(
+          "assistant",
+          "Online Gemini AI is disabled while Offline Demo Mode is active. Switch back to Live Routing with internet and a configured API key to chat with Gemini.",
+          "ai-msg-error"
+        );
+        return;
+      }
+
+      if (aiChatTyping) aiChatTyping.hidden = false;
+      if (aiChatSendBtn) aiChatSendBtn.disabled = true;
+      if (aiChatMessages) aiChatMessages.scrollTop = aiChatMessages.scrollHeight;
+
+      try {
+        const resp = await fetch("/api/ai/chat", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+          },
+          body: JSON.stringify({
+            mode: "live",
+            message: cleaned,
+            history: state.aiChatHistory.slice(-8),
+            context: buildAiComparisonContext(),
+          }),
+        });
+        const data = await resp.json();
+        if (!resp.ok || data.status !== "success" || !data.reply) {
+          throw new Error(data.message || `AI Assistant unavailable (HTTP ${resp.status}).`);
+        }
+
+        state.aiChatHistory.push({ role: "user", text: cleaned });
+        state.aiChatHistory.push({ role: "model", text: data.reply });
+        if (state.aiChatHistory.length > 16) {
+          state.aiChatHistory = state.aiChatHistory.slice(-16);
+        }
+        appendChatBubble("assistant", data.reply);
+      } catch (err) {
+        appendChatBubble(
+          "assistant",
+          err.message || "Unable to reach Google Gemini AI right now. Please try again shortly.",
+          "ai-msg-error"
+        );
+      } finally {
+        if (aiChatTyping) aiChatTyping.hidden = true;
+        if (aiChatSendBtn) aiChatSendBtn.disabled = false;
+        if (aiChatInput && typeof aiChatInput.focus === "function") aiChatInput.focus();
+      }
+    }
+
+    aiChatFab.addEventListener("click", () => {
+      setChatOpen(Boolean(aiChatPanel.hidden));
+    });
+    if (aiChatCloseBtn) {
+      aiChatCloseBtn.addEventListener("click", () => setChatOpen(false));
+    }
+    if (aiChatClearBtn) {
+      aiChatClearBtn.addEventListener("click", () => clearChatHistory());
+    }
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && !aiChatPanel.hidden) {
+        setChatOpen(false);
+      }
+    });
+
+    if (typeof aiChatPanel.querySelectorAll === "function") {
+      aiChatPanel.querySelectorAll("[data-ai-prompt]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const prompt = btn.getAttribute("data-ai-prompt");
+          if (prompt) sendChatQuestion(prompt);
+        });
+      });
+    }
+
+    if (aiChatForm) {
+      aiChatForm.addEventListener("submit", (event) => {
+        event.preventDefault();
+        if (aiChatInput) {
+          sendChatQuestion(aiChatInput.value);
+        }
+      });
+    }
+
+    syncActiveAiContext();
   }
 })();

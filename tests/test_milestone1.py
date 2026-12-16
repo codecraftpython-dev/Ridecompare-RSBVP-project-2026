@@ -88,6 +88,34 @@ class Milestone1TestCase(unittest.TestCase):
         about_html = self.client.get("/about").get_data(as_text=True)
         self.assertIn("about-commuters.webp", about_html)
 
+    def test_brand_svg_logos_and_favicon_render_and_serve_offline_safe(self) -> None:
+        import xml.etree.ElementTree as ET
+
+        svg_paths = (
+            "/static/images/favicon.svg",
+            "/static/images/ridecompare-mark.svg",
+            "/static/images/ridecompare-ai-logo.svg",
+        )
+        for asset_path in svg_paths:
+            with self.subTest(asset=asset_path):
+                res = self.client.get(asset_path)
+                self.assertEqual(res.status_code, 200)
+                self.assertIn("svg", (res.mimetype or "").lower())
+                svg_text = res.get_data(as_text=True)
+                self.assertIn("<svg", svg_text)
+                svg_no_ns = svg_text.replace('xmlns="http://www.w3.org/2000/svg"', "")
+                self.assertNotIn("http://", svg_no_ns)
+                self.assertNotIn("https://", svg_no_ns)
+                ET.fromstring(svg_text)
+
+        for route in ("/", "/analytics", "/history", "/research", "/about", "/feedback", "/terms"):
+            with self.subTest(route=route):
+                html = self.client.get(route).get_data(as_text=True)
+                self.assertIn('rel="icon" type="image/svg+xml"', html)
+                self.assertIn("favicon.svg", html)
+                self.assertIn("ridecompare-mark.svg", html)
+                self.assertIn("ridecompare-ai-logo.svg", html)
+
 
 if __name__ == "__main__":
     unittest.main()

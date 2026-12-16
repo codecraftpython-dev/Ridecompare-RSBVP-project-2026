@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none" role="img" aria-label="RideCompare AI logo">
+  <defs>
+    <linearGradient id="rcAiCircleBg" x1="5" y1="5" x2="43" y2="43" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0B1F3A" />
+      <stop offset="54%" stop-color="#1E40AF" />
+      <stop offset="100%" stop-color="#0D9488" />
+    </linearGradient>
+    <linearGradient id="rcAiCircleRim" x1="6" y1="4" x2="42" y2="44" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#93C5FD" />
+      <stop offset="100%" stop-color="#5EEAD4" />
+    </linearGradient>
+    <clipPath id="rcAiInnerPinClip">
+      <path d="M21.5 11.8 C15.8 11.8 11.7 15.9 11.7 21.4 C11.7 27.3 18.4 33 21.5 35.6 C24.6 33 31.3 27.3 31.3 21.4 C31.3 15.9 27.2 11.8 21.5 11.8 Z" />
+    </clipPath>
+  </defs>
+
+  <!-- Compact circular emblem frame -->
+  <circle
+    cx="24"
+    cy="24"
+    r="21.2"
+    fill="url(#rcAiCircleBg)"
+    stroke="url(#rcAiCircleRim)"
+    stroke-width="1.8"
+  />
+
+  <!-- Core RideCompare location pin silhouette -->
+  <path
+    d="M21.5 10.6 C15 10.6 10.4 15.3 10.4 21.4 C10.4 28.2 18.2 34.4 20.8 36.6 C21.22 36.95 21.78 36.95 22.2 36.6 C24.8 34.4 32.6 28.2 32.6 21.4 C32.6 15.3 28 10.6 21.5 10.6 Z"
+    fill="#0F294D"
+    stroke="#60A5FA"
+    stroke-width="1.4"
+  />
+
+  <!-- Shared curved road inside the pin -->
+  <g clip-path="url(#rcAiInnerPinClip)">
+    <path
+      d="M15.1 36.2 C15.6 30.6 26.2 29.7 25.3 24.5 C24.6 21.1 21.8 20.1 21.5 18.6"
+      stroke="#FFFFFF"
+      stroke-width="4.4"
+      stroke-linecap="round"
+    />
+    <path
+      d="M15.1 36.2 C15.6 30.6 26.2 29.7 25.3 24.5 C24.6 21.1 21.8 20.1 21.5 18.6"
+      stroke="#2563EB"
+      stroke-width="1.15"
+      stroke-linecap="round"
+      stroke-dasharray="1.8 2.2"
+    />
+  </g>
+
+  <!-- Pin center node -->
+  <circle cx="21.5" cy="18.3" r="3.4" fill="#FFFFFF" />
+  <circle cx="21.5" cy="18.3" r="1.7" fill="#0D9488" />
+
+  <!-- Subtle AI 4-point sparkle badge -->
+  <path
+    d="M35.6 9.2 L37.1 13.3 L41.2 14.8 L37.1 16.3 L35.6 20.4 L34.1 16.3 L30 14.8 L34.1 13.3 Z"
+    fill="#FFFFFF"
+  />
+  <circle cx="39.4" cy="19.6" r="1.35" fill="#5EEAD4" />
+</svg>

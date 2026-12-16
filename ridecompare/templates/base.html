@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{{ page_title }} | {{ app_name }} – Smart Ride Fare Comparator</title>
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='images/favicon.svg', v=app_version) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css', v=app_version) }}">
   {% block head_extra %}{% endblock %}
 </head>
@@ -19,11 +20,7 @@
       <div class="drawer-header">
         <a href="{{ url_for('web.home') }}" class="brand-link">
           <span class="brand-mark" aria-hidden="true">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="6" cy="18" r="3"></circle>
-              <circle cx="18" cy="6" r="3"></circle>
-              <path d="M6 15V9a3 3 0 0 1 3-3h6"></path>
-            </svg>
+            <img src="{{ url_for('static', filename='images/ridecompare-mark.svg', v=app_version) }}" alt="" class="brand-mark-img" width="40" height="40">
           </span>
           <span class="brand-text">
             <strong>{{ app_name }}</strong>
@@ -87,11 +84,7 @@
           </button>
           <a href="{{ url_for('web.home') }}" class="brand-link">
             <span class="brand-mark" aria-hidden="true">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                <circle cx="6" cy="18" r="3"></circle>
-                <circle cx="18" cy="6" r="3"></circle>
-                <path d="M6 15V9a3 3 0 0 1 3-3h6"></path>
-              </svg>
+              <img src="{{ url_for('static', filename='images/ridecompare-mark.svg', v=app_version) }}" alt="" class="brand-mark-img" width="40" height="40">
             </span>
             <span class="brand-text">
               <strong>{{ app_name }}</strong>
@@ -171,11 +164,7 @@
           <div class="footer-col footer-brand-col">
             <div class="brand-link">
               <span class="brand-mark brand-mark-sm" aria-hidden="true">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                  <circle cx="6" cy="18" r="3"></circle>
-                  <circle cx="18" cy="6" r="3"></circle>
-                  <path d="M6 15V9a3 3 0 0 1 3-3h6"></path>
-                </svg>
+                <img src="{{ url_for('static', filename='images/ridecompare-mark.svg', v=app_version) }}" alt="" class="brand-mark-img" width="34" height="34">
               </span>
               <span class="brand-text">
                 <strong>{{ app_name }}</strong>
@@ -222,6 +211,106 @@
     </div>
   </div>
 
+  <!-- Floating Gemini AI Assistant (Accessible Across All Pages) -->
+  <div id="ai-assistant-root" class="ai-assistant-root">
+    <button
+      id="ai-chat-fab"
+      type="button"
+      class="btn-outline-animated ai-chat-fab"
+      aria-expanded="false"
+      aria-controls="ai-chat-panel"
+      aria-label="Open RideCompare AI Assistant"
+    >
+      <img src="{{ url_for('static', filename='images/ridecompare-ai-logo.svg', v=app_version) }}" alt="" class="ai-fab-logo" width="22" height="22">
+      <span>Ask RideCompare AI</span>
+    </button>
+
+    <section
+      id="ai-chat-panel"
+      class="ai-chat-panel"
+      role="dialog"
+      aria-labelledby="ai-chat-title"
+      aria-modal="false"
+      hidden
+    >
+      <header class="ai-chat-header">
+        <div class="ai-chat-brand">
+          <img src="{{ url_for('static', filename='images/ridecompare-ai-logo.svg', v=app_version) }}" alt="" class="ai-header-logo" width="34" height="34">
+          <div class="ai-chat-title-wrap">
+            <div class="ai-chat-title-row">
+              <h2 id="ai-chat-title" class="ai-chat-title">RideCompare AI</h2>
+              <span id="ai-chat-status-badge" class="badge {% if gemini_ai_configured %}badge-online{% else %}badge-neutral{% endif %}">
+                {% if gemini_ai_configured %}Online{% else %}Not Configured{% endif %}
+              </span>
+            </div>
+            <p class="ai-chat-subtitle">Powered by Google Gemini &middot; Explains models &amp; routes</p>
+          </div>
+        </div>
+        <div class="ai-chat-header-actions">
+          <button id="ai-chat-clear-btn" type="button" class="btn-ghost-sm" aria-label="Clear conversation" title="Clear conversation">
+            Clear
+          </button>
+          <button id="ai-chat-close-btn" type="button" class="icon-btn ai-chat-close-btn" aria-label="Minimize AI Assistant" title="Minimize">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+              <path d="M18 6L6 18M6 6l12 12"></path>
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <div id="ai-chat-offline-banner" class="ai-chat-banner" role="status" hidden></div>
+
+      <div id="ai-chat-messages" class="ai-chat-messages" role="log" aria-live="polite">
+        <div class="ai-msg ai-msg-assistant">
+          <span class="ai-msg-role">
+            <img src="{{ url_for('static', filename='images/ridecompare-ai-logo.svg', v=app_version) }}" alt="" class="ai-msg-avatar" width="16" height="16">
+            <span>RideCompare AI</span>
+          </span>
+          <div class="ai-msg-bubble">Hello! Ask me how RideCompare estimates INR fares, compares Bike, Auto, and Cab routes, ranks Cheapest / Fastest / Best Overall, or interprets your active comparison.</div>
+        </div>
+      </div>
+
+      <div id="ai-chat-typing" class="ai-chat-typing" hidden>
+        <span class="input-spinner" aria-hidden="true"></span>
+        <span>Thinking with Gemini...</span>
+      </div>
+
+      <div class="ai-chat-suggestions" aria-label="Suggested questions">
+        <button type="button" class="ai-chip-btn" data-ai-prompt="How are RideCompare estimated fares calculated?">Fare formula?</button>
+        <button type="button" class="ai-chip-btn" data-ai-prompt="What is the difference between Cheapest, Fastest, and Best Overall?">Ranking explained</button>
+        <button type="button" class="ai-chip-btn" data-ai-prompt="Summarize my current ride comparison.">Current trip</button>
+      </div>
+
+      <form id="ai-chat-form" class="ai-chat-form" novalidate>
+        <label for="ai-chat-input" class="sr-only">Ask a question about RideCompare</label>
+        <input
+          id="ai-chat-input"
+          type="text"
+          class="text-input ai-chat-input"
+          placeholder="Ask about fares, rankings, or routes..."
+          maxlength="500"
+          autocomplete="off"
+        >
+        <button id="ai-chat-send-btn" type="submit" class="ai-chat-send-btn" aria-label="Send message">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="22" y1="2" x2="11" y2="13"></line>
+            <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+          </svg>
+        </button>
+      </form>
+
+      <p class="ai-chat-disclaimer">
+        AI answers explain RideCompare models only &mdash; never live commercial quotes or verified driver dispatch.
+      </p>
+    </section>
+  </div>
+
+  <script>
+    window.RIDECOMPARE_AI_CONFIG = {
+      configured: {{ gemini_ai_configured|default(false)|tojson }},
+      aiLogoUrl: {{ url_for('static', filename='images/ridecompare-ai-logo.svg', v=app_version)|tojson }}
+    };
+  </script>
   <script src="{{ url_for('static', filename='js/app.js', v=app_version) }}"></script>
   {% block scripts %}{% endblock %}
 </body>

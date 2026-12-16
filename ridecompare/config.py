@@ -39,6 +39,7 @@ def validate_runtime_config(cfg: Any) -> dict[str, object]:
     has_db = bool(_get("DATABASE_PATH", ""))
     has_server_key = bool(_get("GOOGLE_MAPS_SERVER_KEY", ""))
     has_browser_key = bool(_get("GOOGLE_MAPS_BROWSER_KEY", ""))
+    has_gemini_key = bool(str(_get("GEMINI_API_KEY", "") or "").strip())
     demo_available = bool(_get("DEMO_MODE_AVAILABLE", False))
     demo_default = bool(_get("DEMO_MODE_DEFAULT_ACTIVE", False))
 
@@ -58,6 +59,7 @@ def validate_runtime_config(cfg: Any) -> dict[str, object]:
         "database_configured": has_db,
         "google_server_key_configured": has_server_key,
         "google_browser_key_configured": has_browser_key,
+        "gemini_ai_configured": has_gemini_key,
         "demo_mode_available": demo_available,
         "demo_mode_default_active": demo_default,
         "warnings": warnings,
@@ -90,6 +92,14 @@ class Config:
     GOOGLE_MAPS_BROWSER_KEY = os.getenv("GOOGLE_MAPS_BROWSER_KEY", "").strip()
     GOOGLE_PLACES_BASE_URL = os.getenv("GOOGLE_PLACES_BASE_URL", "https://places.googleapis.com")
     GOOGLE_ROUTES_BASE_URL = os.getenv("GOOGLE_ROUTES_BASE_URL", "https://routes.googleapis.com")
+
+    # Online Gemini AI Assistant & Ride Insights (strictly server-side)
+    GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
+    GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip() or "gemini-3.5-flash-lite"
+    GEMINI_API_BASE_URL = os.getenv(
+        "GEMINI_API_BASE_URL", "https://generativelanguage.googleapis.com"
+    ).strip()
+    GEMINI_TIMEOUT_SECONDS = float(os.getenv("GEMINI_TIMEOUT_SECONDS", "12"))
 
     # External service settings (kept server-side only)
     GEOCODING_PROVIDER = os.getenv("GEOCODING_PROVIDER", "google" if GOOGLE_MAPS_SERVER_KEY else "nominatim")
@@ -167,6 +177,7 @@ class TestingConfig(Config):
     DEMO_MODE_DEFAULT_ACTIVE = False
     GOOGLE_MAPS_SERVER_KEY = ""
     GOOGLE_MAPS_BROWSER_KEY = ""
+    GEMINI_API_KEY = ""
     GEOCODING_PROVIDER = "nominatim"
     ROUTING_PROVIDER = "osrm"
     MAP_PROVIDER = "leaflet"
@@ -183,6 +194,7 @@ class GoogleMapsTestingConfig(Config):
     DEMO_MODE_DEFAULT_ACTIVE = False
     GOOGLE_MAPS_SERVER_KEY = "test-google-server-key-not-real"
     GOOGLE_MAPS_BROWSER_KEY = "test-google-browser-key-not-real"
+    GEMINI_API_KEY = ""
     GEOCODING_PROVIDER = "google"
     ROUTING_PROVIDER = "google"
     MAP_PROVIDER = "google"

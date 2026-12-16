@@ -10,6 +10,13 @@ from ridecompare.services.demo_service import DemoNotFoundError, DemoValidationE
 from ridecompare.services.fare_service import FareValidationError
 from ridecompare.services.feasibility_service import FeasibilityError
 from ridecompare.services.feedback_service import FeedbackValidationError
+from ridecompare.services.gemini_service import (
+    GeminiNotConfiguredError,
+    GeminiProviderError,
+    GeminiRateLimitError,
+    GeminiTimeoutError,
+    GeminiValidationError,
+)
 from ridecompare.services.geo_validation import CoordinateValidationError, parse_coordinate_point
 from ridecompare.services.history_service import (
     DuplicateJourneyError,
@@ -114,6 +121,7 @@ def public_config():
                 "geocoding_provider": current_app.config["GEOCODING_PROVIDER"],
                 "map_provider": map_provider,
                 "google_maps_configured": bool(has_browser_key and has_server_key),
+                "gemini_ai_configured": bool(cfg_validation["gemini_ai_configured"]),
                 "demo_mode_available": demo_available,
                 "demo_mode_default_active": demo_default,
                 "active_mode": "demo_default" if demo_default else "live",
@@ -1093,3 +1101,72 @@ def submit_feedback():
         ),
         201,
     )
+
+
+def _enforce_ai_payload_size(max_bytes: int = 32768):
+    if request.content_length is not None and request.content_length > max_bytes:
+        return _api_error("Payload Too Large", "AI request payload exceeds maximum allowed size.", 400)
+    return None
+
+
+@api_bp.get("/ai/status")
+def ai_status():
+    """Return non-sensitive Gemini AI availability status (never exposes keys)."""
+    gemini_service = current_app.extensions["gemini_service"]
+    return jsonify({"status": "success", **gemini_service.get_status()}), 200
+
+
+@api_bp.post("/ai/ride-insight")
+def ai_ride_insight():
+    """Generate structured Gemini AI insights from a validated comparison snapshot."""
+    size_err = _enforce_ai_payload_size()
+    if size_err is not None:
+        return size_err
+
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return _api_error("Validation Error", "Request body must be a valid JSON object.", 400)
+
+    gemini_service = current_app.extensions["gemini_service"]
+    try:
+        result = gemini_service.generate_ride_insight(payload)
+    except GeminiValidationError as exc:
+        return _api_error("Validation Error", str(exc), 400)
+    except GeminiNotConfiguredError as exc:
+        return _api_error("AI Not Configured", str(exc), 503, error_code="ai_not_configured")
+    except GeminiRateLimitError as exc:
+        return _api_error("Rate Limit", str(exc), 429, error_code="ai_rate_limit")
+    except GeminiTimeoutError as exc:
+        return _api_error("Gateway Timeout", str(exc), 504, error_code="ai_timeout")
+    except GeminiProviderError as exc:
+        return _api_error("AI Provider Error", str(exc), 502, error_code="ai_provider_error")
+
+    return jsonify({"status": "success", **result}), 200
+
+
+@api_bp.post("/ai/chat")
+def ai_chat():
+    """Answer RideCompare Q&A using Google Gemini with strict prompt-safety rules."""
+    size_err = _enforce_ai_payload_size()
+    if size_err is not None:
+        return size_err
+
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return _api_error("Validation Error", "Request body must be a valid JSON object.", 400)
+
+    gemini_service = current_app.extensions["gemini_service"]
+    try:
+        result = gemini_service.chat(payload)
+    except GeminiValidationError as exc:
+        return _api_error("Validation Error", str(exc), 400)
+    except GeminiNotConfiguredError as exc:
+        return _api_error("AI Not Configured", str(exc), 503, error_code="ai_not_configured")
+    except GeminiRateLimitError as exc:
+        return _api_error("Rate Limit", str(exc), 429, error_code="ai_rate_limit")
+    except GeminiTimeoutError as exc:
+        return _api_error("Gateway Timeout", str(exc), 504, error_code="ai_timeout")
+    except GeminiProviderError as exc:
+        return _api_error("AI Provider Error", str(exc), 502, error_code="ai_provider_error")
+
+    return jsonify({"status": "success", **result}), 200
