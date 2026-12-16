@@ -8,7 +8,7 @@ RideCompare is a full-stack mobility modelling application built with Python 3.1
 
 ---
 
-## Current Progress: Milestone 9 Implemented (Research Lab, Reproducible Experiments & CSV Export)
+## Current Progress: Milestone 10 Implemented (Offline Exhibition Demo Mode & Deployment Configuration)
 
 ### Implemented in Milestone 1
 - Modular project layout separating Flask factory, web routes, REST API routes, and packages for services, fare/recommendation/simulation engines, and SQLite persistence.
@@ -140,13 +140,49 @@ RideCompare is a full-stack mobility modelling application built with Python 3.1
 - **Research Lab Page & API (`/research`, `/api/research/*`):**
   - Provides **Research Overview**, **Experiment Configuration**, **Experiment Execution**, **Experiment History**, **Experimental Results & Chart.js Analysis**, and **CSV Export** sections.
 
-### Public API Usage Limitations
-- Public Nominatim and OSRM demo servers enforce strict rate limits and are suitable for academic/exhibition demonstration, not high-volume production traffic. Set `GEOCODING_BASE_URL` and `ROUTING_BASE_URL` in `.env` to point to self-hosted or commercial instances when scaling.
+### Implemented in Milestone 10 (Offline Exhibition Demo Mode & Deployment Configuration)
+- **Offline Exhibition Demo Mode (`ridecompare/demo_data.py`, `ridecompare/services/demo_service.py`):**
+  - Explicit user-activated Demo Mode (`DEMO_MODE_AVAILABLE`, `DEMO_MODE_DEFAULT=false`) with zero automatic or silent fallback when live APIs fail. If Google Places or Routes fails, the dashboard displays the actual error plus an explicit **Switch to Offline Demo Mode** option.
+  - Five curated deterministic Indian corridors (`Delhi CP → Noida Sector 18`, `Delhi → Agra`, `Delhi → Jaipur`, `Mumbai → Pune`, `Lucknow → Kanpur`) including primary + alternative routes. `Delhi CP → Noida Sector 18` (`18.4 km`) demonstrates all three eligible categories (`Bike`, `Auto`, `Cab`) under existing `FeasibilityService` bounds while long corridors enforce `Cab`-only intercity rules without bypassing feasibility validation.
+  - Reuses `FareService`, `RecommendationService`, `SimulationService`, `FeasibilityService`, and `format_duration`, and includes a local SVG schematic route viewer so Demo Mode requires zero external map APIs.
+  - **Strict Backend Data Isolation:** Demo payloads are tagged `is_demo: true` / `data_source: "demo_sample"`, `Save Journey` is disabled in the UI, and `POST /api/history` rejects any demo payload with `HTTP 400`, preventing demo runs from entering SQLite History, Analytics, Research Lab, or CSV exports.
+- **External CDN & Offline Readiness Audit:**
+  - **Fonts (`styles.css`):** System UI font stack (`Inter`, `Segoe UI`, `system-ui`, `sans-serif`) — zero external font CDN calls.
+  - **Charts (`analytics.html`, `research.html`):** Vendored locally at `ridecompare/static/vendor/chart.umd.min.js` (zero external `cdn.jsdelivr.net` dependency; Analytics and Research Lab charts render fully offline).
+  - **Maps (`index.html`, `app.js`):** Offline Demo Mode renders routes via the local SVG schematic route viewer (`#offline-route-map`) with zero external map calls. Live interactive street map rendering (`Google Maps JavaScript API`, `Leaflet`, `Places API New`, `Routes API`) still requires internet connectivity and configured API credentials.
+- **Production Deployment Configuration (`ridecompare/config.py`, `app.py`, `.env.example`, `requirements.txt`):**
+  - `ProductionConfig` and `FLASK_ENV=production` force `DEBUG=False`, default `DEMO_MODE_AVAILABLE=false` and `DEMO_MODE_DEFAULT=false`, load `SECRET_KEY` from `.env`/environment, and expose safe readiness diagnostics (`environment`, `debug`, `config_valid`, `active_mode`) on `GET /api/health` and `GET /api/config` without leaking secrets.
+  - Added `waitress==3.0.2` to `requirements.txt` for Windows production WSGI serving.
 
 ### Remaining Milestones
-*(Milestones 1–9 of the 10-milestone roadmap are complete.)*
+*(All 10 milestones of the RideCompare 10-milestone roadmap are implemented.)*
 
-- **Milestone 10 (Next):** Offline Exhibition Demo Mode, full test verification, and deployment configuration.
+---
+
+## Production Deployment Startup (Windows PowerShell / Linux)
+
+1. Configure production `.env` (never commit `.env` or SQLite `.db` files):
+   ```dotenv
+   FLASK_ENV=production
+   FLASK_DEBUG=0
+   SECRET_KEY=<replace-with-long-random-secret>
+   HOST=127.0.0.1
+   PORT=5000
+   DEMO_MODE_AVAILABLE=false
+   DEMO_MODE_DEFAULT=false
+   ```
+   *(For offline exhibition booths only, set `DEMO_MODE_AVAILABLE=true`; leave `DEMO_MODE_DEFAULT=false` unless booting directly into demo mode.)*
+
+2. Install pinned dependencies (including `waitress`):
+   ```powershell
+   pip install -r requirements.txt
+   ```
+
+3. Start with **Waitress** WSGI server on Windows (with `DEBUG=False` forced automatically by `FLASK_ENV=production`):
+   ```powershell
+   waitress-serve --host=127.0.0.1 --port=5000 app:app
+   ```
+   Verify readiness via `GET http://127.0.0.1:5000/api/health`.
 
 ---
 

@@ -18,6 +18,10 @@ env/
 *.sqlite3
 instance/
 
+# Generated exports
+*.csv
+exports/
+
 # IDE & OS
 .vscode/
 .idea/

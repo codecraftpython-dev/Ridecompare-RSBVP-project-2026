@@ -5,7 +5,10 @@
   window.RIDECOMPARE_MAP_CONFIG = {
     provider: {{ map_provider|tojson }},
     geocodingProvider: {{ geocoding_provider|tojson }},
-    routingProvider: {{ routing_provider|tojson }}
+    routingProvider: {{ routing_provider|tojson }},
+    demoModeAvailable: {{ demo_mode_available|tojson }},
+    demoModeDefaultActive: {{ demo_mode_default_active|tojson }},
+    demoDisclaimer: {{ demo_disclaimer|tojson }}
   };
 </script>
 {% if map_provider == 'google' and google_maps_browser_key %}
@@ -35,13 +38,20 @@
     <div class="panel-header">
       <div>
         <h2 id="trip-planner-heading" class="panel-title">Trip Planner</h2>
-        <p class="panel-subtitle">Search pickup and destination locations to compute an actual road route.</p>
+        <p id="trip-planner-subtitle" class="panel-subtitle">Search pickup and destination locations to compute an actual road route.</p>
       </div>
-      <span class="badge badge-accent">Live Routing</span>
+      <span id="trip-mode-badge" class="badge badge-accent">Live Routing</span>
     </div>
 
+    {% if demo_mode_available %}
+    <div id="demo-mode-switcher" class="mode-switcher-bar" role="group" aria-label="Routing data source mode">
+      <button id="mode-live-btn" type="button" class="mode-switch-btn is-active" aria-pressed="true">Live Routing</button>
+      <button id="mode-demo-btn" type="button" class="mode-switch-btn" aria-pressed="false">Offline Demo Mode</button>
+    </div>
+    {% endif %}
+
     <form id="compare-form" class="trip-form" novalidate>
-      <div class="location-group">
+      <div id="live-location-group" class="location-group">
         <div class="form-field autocomplete-field">
           <label for="pickup-input" class="field-label">Pickup Location</label>
           <div class="input-wrapper">
@@ -113,6 +123,23 @@
         </div>
       </div>
 
+      {% if demo_mode_available %}
+      <div id="demo-corridor-panel" class="demo-corridor-panel" hidden>
+        <div class="form-field">
+          <div class="demand-header">
+            <label for="demo-journey-select" class="field-label">Curated Demo Corridor</label>
+            <span class="badge badge-warning">Sample Data Only</span>
+          </div>
+          <select id="demo-journey-select" class="text-input sim-select">
+            <option value="">Loading curated corridors...</option>
+          </select>
+          <small id="demo-journey-hint" class="field-hint">
+            Select an illustrative Indian sample corridor (zero Google API calls).
+          </small>
+        </div>
+      </div>
+      {% endif %}
+
       <fieldset class="vehicle-fieldset">
         <legend class="field-label">Vehicle Category</legend>
         <div class="vehicle-grid" role="radiogroup" aria-label="Select vehicle category">
@@ -164,6 +191,17 @@
       </div>
 
       <div id="form-feedback" class="alert-box" role="status" aria-live="polite" hidden></div>
+
+      {% if demo_mode_available %}
+      <div id="demo-fallback-offer" class="alert-box alert-warning demo-fallback-offer" role="region" aria-label="Offline demo fallback option" hidden>
+        <p id="demo-fallback-offer-text" class="demo-fallback-offer-text">
+          Live location or route lookup is currently unavailable.
+        </p>
+        <button id="demo-fallback-switch-btn" type="button" class="btn-outline-animated btn-sm">
+          Switch to Offline Demo Mode
+        </button>
+      </div>
+      {% endif %}
 
       <div class="form-actions">
         <button id="compare-submit-btn" type="submit" class="btn-outline-animated btn-primary-outline">
@@ -234,7 +272,7 @@
       <div class="panel-header">
         <div>
           <h2 id="route-map-heading" class="panel-title">Route Map</h2>
-          <p class="panel-subtitle">
+          <p id="route-map-subtitle" class="panel-subtitle">
             {% if map_provider == 'google' %}
             Google Maps visualization with real road-route distance, duration, and clickable alternatives.
             {% else %}
@@ -261,6 +299,7 @@
 
       <div id="map-canvas" class="map-container" aria-label="Interactive route map">
         <div id="route-map" class="route-map-canvas"></div>
+        <div id="offline-route-map" class="offline-route-map" hidden></div>
 
         <div id="map-empty-overlay" class="map-overlay">
           <div class="empty-state">

@@ -121,10 +121,43 @@ class HistoryService:
         encoded = json.dumps(canonical, sort_keys=True, separators=(",", ":")).encode("utf-8")
         return hashlib.sha256(encoded).hexdigest()
 
+    @staticmethod
+    def _reject_if_demo_payload(payload: dict[str, Any]) -> None:
+        """Strictly block Offline Demo Mode data from entering SQLite Journey History or Research datasets."""
+        def _has_demo_marker(obj: Any) -> bool:
+            if not isinstance(obj, dict):
+                return False
+            if obj.get("is_demo") is True:
+                return True
+            if str(obj.get("data_source") or "").strip().lower() == "demo_sample":
+                return True
+            if str(obj.get("provider") or "").strip().lower() == "demo_sample":
+                return True
+            if obj.get("demo_id"):
+                return True
+            return False
+
+        if _has_demo_marker(payload):
+            raise HistoryValidationError(
+                "Offline Demo Mode journeys are illustrative exhibition samples and cannot be saved to Journey History."
+            )
+        for nested_key in ("pickup", "destination", "route", "simulation"):
+            if _has_demo_marker(payload.get(nested_key)):
+                raise HistoryValidationError(
+                    "Offline Demo Mode journeys are illustrative exhibition samples and cannot be saved to Journey History."
+                )
+        raw_routes = payload.get("routes")
+        if isinstance(raw_routes, list) and any(_has_demo_marker(r) for r in raw_routes):
+            raise HistoryValidationError(
+                "Offline Demo Mode journeys are illustrative exhibition samples and cannot be saved to Journey History."
+            )
+
     def save_journey(self, payload: Any) -> dict[str, Any]:
         """Validate a completed comparison (+ optional non-stale simulation) and persist atomically."""
         if not isinstance(payload, dict):
             raise HistoryValidationError("Request body must be a valid JSON object.")
+
+        self._reject_if_demo_payload(payload)
 
         pickup_name, p_lat, p_lon = self._validate_place(payload.get("pickup"), "pickup")
         dest_name, d_lat, d_lon = self._validate_place(payload.get("destination"), "destination")

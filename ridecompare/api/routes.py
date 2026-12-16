@@ -5,6 +5,8 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from flask import Blueprint, Response, current_app, jsonify, request
 
+from ridecompare.config import validate_runtime_config
+from ridecompare.services.demo_service import DemoNotFoundError, DemoValidationError
 from ridecompare.services.fare_service import FareValidationError
 from ridecompare.services.feasibility_service import FeasibilityError
 from ridecompare.services.geo_validation import CoordinateValidationError, parse_coordinate_point
@@ -55,7 +57,10 @@ def _api_error(error_type: str, message: str, status_code: int, *, error_code: s
 
 @api_bp.get("/health")
 def health_check():
-    """Return service health and current milestone readiness."""
+    """Return service health, environment readiness, and current milestone status."""
+    cfg_validation = validate_runtime_config(current_app.config)
+    demo_available = bool(cfg_validation["demo_mode_available"])
+    demo_default = bool(demo_available and cfg_validation["demo_mode_default_active"])
     return (
         jsonify(
             {
@@ -64,6 +69,13 @@ def health_check():
                 "subtitle": current_app.config["APP_SUBTITLE"],
                 "version": current_app.config["APP_VERSION"],
                 "current_milestone": current_app.config["CURRENT_MILESTONE"],
+                "environment": cfg_validation["environment"],
+                "debug": cfg_validation["debug_enabled"],
+                "demo_mode_available": demo_available,
+                "demo_mode_default_active": demo_default,
+                "active_mode": "demo_default" if demo_default else "live",
+                "config_valid": len(cfg_validation["warnings"]) == 0,
+                "config_warnings": cfg_validation["warnings"],
                 "milestones": current_app.config["MILESTONE_STATUS"],
                 "timestamp": datetime.now(timezone.utc).isoformat(),
             }
@@ -82,6 +94,9 @@ def public_config():
         if (current_app.config.get("MAP_PROVIDER") != "google" or has_browser_key)
         else "leaflet"
     )
+    cfg_validation = validate_runtime_config(current_app.config)
+    demo_available = bool(cfg_validation["demo_mode_available"])
+    demo_default = bool(demo_available and cfg_validation["demo_mode_default_active"])
     return (
         jsonify(
             {
@@ -89,6 +104,8 @@ def public_config():
                 "app_name": current_app.config["APP_NAME"],
                 "version": current_app.config["APP_VERSION"],
                 "current_milestone": current_app.config["CURRENT_MILESTONE"],
+                "environment": cfg_validation["environment"],
+                "debug": cfg_validation["debug_enabled"],
                 "providers": current_app.config["SUPPORTED_PROVIDERS"],
                 "vehicles": current_app.config["SUPPORTED_VEHICLES"],
                 "features": current_app.config["MILESTONE_STATUS"],
@@ -96,6 +113,10 @@ def public_config():
                 "geocoding_provider": current_app.config["GEOCODING_PROVIDER"],
                 "map_provider": map_provider,
                 "google_maps_configured": bool(has_browser_key and has_server_key),
+                "demo_mode_available": demo_available,
+                "demo_mode_default_active": demo_default,
+                "active_mode": "demo_default" if demo_default else "live",
+                "config_validation": cfg_validation,
                 "simulation_options": current_app.extensions[
                     "simulation_service"
                 ].get_simulation_config_metadata(),
@@ -969,3 +990,79 @@ def export_all_research_experiments():
         return _api_error("Validation Error", str(exc), 400)
 
     return _csv_download_response(csv_bytes, filename)
+
+
+def _require_demo_mode_enabled():
+    if not current_app.config.get("DEMO_MODE_AVAILABLE", False):
+        return _api_error(
+            "Forbidden",
+            "Offline Demo Mode is disabled by server configuration.",
+            403,
+            error_code="demo_disabled",
+        )
+    return None
+
+
+@api_bp.get("/demo/journeys")
+def list_demo_journeys():
+    """List curated offline exhibition corridors when Demo Mode is enabled."""
+    disabled_err = _require_demo_mode_enabled()
+    if disabled_err is not None:
+        return disabled_err
+
+    demo_service = current_app.extensions["demo_service"]
+    return jsonify({"status": "success", **demo_service.list_journeys()}), 200
+
+
+@api_bp.post("/demo/routes")
+def get_demo_journey_route():
+    """Return curated sample route + alternatives for explicit Demo Mode (zero Google calls)."""
+    disabled_err = _require_demo_mode_enabled()
+    if disabled_err is not None:
+        return disabled_err
+
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return _api_error("Validation Error", "Request body must be a valid JSON object.", 400)
+
+    demo_service = current_app.extensions["demo_service"]
+    try:
+        route_data = demo_service.get_demo_route(payload.get("demo_id"))
+    except DemoValidationError as exc:
+        return _api_error("Validation Error", str(exc), 400)
+    except DemoNotFoundError as exc:
+        return _api_error("Not Found", str(exc), 404)
+
+    return jsonify({"status": "success", **route_data}), 200
+
+
+@api_bp.post("/demo/compare")
+def compare_demo_journey():
+    """Compare fares and recommendations for a curated demo corridor via FareService/RecommendationService."""
+    disabled_err = _require_demo_mode_enabled()
+    if disabled_err is not None:
+        return disabled_err
+
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return _api_error("Validation Error", "Request body must be a valid JSON object.", 400)
+
+    vehicle = payload.get("vehicle")
+    if vehicle is None and "vehicle_category" in payload:
+        vehicle = payload.get("vehicle_category")
+    route_index = payload.get("route_index", 0)
+
+    demo_service = current_app.extensions["demo_service"]
+    try:
+        result = demo_service.compare_demo_journey(
+            demo_id=payload.get("demo_id"),
+            vehicle=vehicle,
+            demand_multiplier=payload.get("demand_multiplier"),
+            route_index=route_index,
+        )
+    except DemoValidationError as exc:
+        return _api_error("Validation Error", str(exc), 400)
+    except DemoNotFoundError as exc:
+        return _api_error("Not Found", str(exc), 404)
+
+    return jsonify({"status": "success", **result}), 200

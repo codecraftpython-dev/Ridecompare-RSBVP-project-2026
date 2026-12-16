@@ -4,10 +4,64 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+from typing import Any
 from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env", override=True)
+
+
+def _env_bool(name: str, default: bool) -> bool:
+    raw = os.getenv(name)
+    if raw is None or not raw.strip():
+        return default
+    return raw.strip().lower() in ("1", "true", "yes", "on")
+
+
+_INSECURE_DEFAULT_SECRETS = {
+    "dev-only-insecure-key-change-me",
+    "change-this-secret-key-in-production",
+}
+_INSECURE_DEFAULT_SECRET = "dev-only-insecure-key-change-me"
+
+
+def validate_runtime_config(cfg: Any) -> dict[str, object]:
+    """Validate Flask/Config settings without exposing secrets or API keys."""
+    def _get(key: str, default: object = None) -> object:
+        if isinstance(cfg, dict):
+            return cfg.get(key, default)
+        return getattr(cfg, key, default)
+
+    env_name = str(_get("FLASK_ENV", "development") or "development").strip().lower()
+    debug_enabled = bool(_get("DEBUG", False))
+    secret = str(_get("SECRET_KEY", "") or "").strip()
+    has_custom_secret = bool(secret and secret not in _INSECURE_DEFAULT_SECRETS)
+    has_db = bool(_get("DATABASE_PATH", ""))
+    has_server_key = bool(_get("GOOGLE_MAPS_SERVER_KEY", ""))
+    has_browser_key = bool(_get("GOOGLE_MAPS_BROWSER_KEY", ""))
+    demo_available = bool(_get("DEMO_MODE_AVAILABLE", False))
+    demo_default = bool(_get("DEMO_MODE_DEFAULT_ACTIVE", False))
+
+    warnings: list[str] = []
+    if env_name == "production":
+        if not has_custom_secret:
+            warnings.append("SECRET_KEY is using a placeholder/default value in production.")
+        if debug_enabled:
+            warnings.append("DEBUG mode must be disabled in production.")
+    if demo_default and not demo_available:
+        warnings.append("DEMO_MODE_DEFAULT is enabled while DEMO_MODE_AVAILABLE is disabled.")
+
+    return {
+        "environment": env_name,
+        "debug_enabled": debug_enabled,
+        "has_custom_secret_key": has_custom_secret,
+        "database_configured": has_db,
+        "google_server_key_configured": has_server_key,
+        "google_browser_key_configured": has_browser_key,
+        "demo_mode_available": demo_available,
+        "demo_mode_default_active": demo_default,
+        "warnings": warnings,
+    }
 
 
 class Config:
@@ -15,13 +69,19 @@ class Config:
 
     APP_NAME = "RideCompare"
     APP_SUBTITLE = "Smart Ride Fare Comparator"
-    APP_VERSION = "0.9.0-m9"
-    CURRENT_MILESTONE = 9
+    APP_VERSION = "1.0.0-m10"
+    CURRENT_MILESTONE = 10
 
-    SECRET_KEY = os.getenv("SECRET_KEY", "dev-only-insecure-key-change-me")
+    FLASK_ENV = os.getenv("FLASK_ENV", "development").strip().lower() or "development"
+    SECRET_KEY = os.getenv("SECRET_KEY", _INSECURE_DEFAULT_SECRET)
     HOST = os.getenv("HOST", "127.0.0.1")
     PORT = int(os.getenv("PORT", "5000"))
-    DEBUG = os.getenv("FLASK_DEBUG", "1").lower() in ("1", "true", "yes")
+    # Never allow Flask debug mode when FLASK_ENV=production
+    DEBUG = False if FLASK_ENV == "production" else _env_bool("FLASK_DEBUG", True)
+
+    # Milestone 10: Offline Exhibition Demo Mode (explicit user opt-in by default; off by default in production)
+    DEMO_MODE_AVAILABLE = _env_bool("DEMO_MODE_AVAILABLE", FLASK_ENV != "production")
+    DEMO_MODE_DEFAULT_ACTIVE = _env_bool("DEMO_MODE_DEFAULT", False)
 
     DATABASE_PATH = str(BASE_DIR / os.getenv("DATABASE_PATH", "instance/data/ridecompare.db"))
 
@@ -77,16 +137,34 @@ class Config:
         "dynamic_simulator": True,
         "sqlite_history_analytics": True,
         "research_csv_export": True,
-        "offline_demo_and_deployment": False,
+        "offline_demo_and_deployment": True,
     }
+
+    @classmethod
+    def get_config_validation(cls) -> dict[str, object]:
+        """Return safe non-sensitive configuration readiness flags (never exposes keys/secrets)."""
+        return validate_runtime_config(cls)
+
+
+class ProductionConfig(Config):
+    """Hardened production configuration for WSGI deployment (Waitress / Gunicorn)."""
+
+    FLASK_ENV = "production"
+    DEBUG = False
+    TESTING = False
+    DEMO_MODE_DEFAULT_ACTIVE = False
+    DEMO_MODE_AVAILABLE = _env_bool("DEMO_MODE_AVAILABLE", False)
 
 
 class TestingConfig(Config):
     """Configuration used during automated test runs."""
 
+    FLASK_ENV = "testing"
     TESTING = True
     DEBUG = False
     DATABASE_PATH = ":memory:"
+    DEMO_MODE_AVAILABLE = True
+    DEMO_MODE_DEFAULT_ACTIVE = False
     GOOGLE_MAPS_SERVER_KEY = ""
     GOOGLE_MAPS_BROWSER_KEY = ""
     GEOCODING_PROVIDER = "nominatim"
@@ -97,9 +175,12 @@ class TestingConfig(Config):
 class GoogleMapsTestingConfig(Config):
     """Configuration used during Google Maps Platform mocked test runs."""
 
+    FLASK_ENV = "testing"
     TESTING = True
     DEBUG = False
     DATABASE_PATH = ":memory:"
+    DEMO_MODE_AVAILABLE = True
+    DEMO_MODE_DEFAULT_ACTIVE = False
     GOOGLE_MAPS_SERVER_KEY = "test-google-server-key-not-real"
     GOOGLE_MAPS_BROWSER_KEY = "test-google-browser-key-not-real"
     GEOCODING_PROVIDER = "google"

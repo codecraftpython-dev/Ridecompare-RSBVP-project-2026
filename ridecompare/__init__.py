@@ -34,6 +34,7 @@ def create_app(config_class: type[Config] = Config) -> Flask:
     from ridecompare.services.history_service import HistoryService
     from ridecompare.services.analytics_service import AnalyticsService
     from ridecompare.services.research_service import ResearchService
+    from ridecompare.services.demo_service import DemoService
 
     db_manager = DatabaseManager(app.config["DATABASE_PATH"])
     db_manager.initialize()
@@ -88,6 +89,11 @@ def create_app(config_class: type[Config] = Config) -> Flask:
         simulation_service=app.extensions["simulation_service"],
         feasibility_service=feasibility_service,
         app_version=app.config["APP_VERSION"],
+    )
+    app.extensions["demo_service"] = DemoService(
+        fare_service=app.extensions["fare_service"],
+        recommendation_service=app.extensions["recommendation_service"],
+        feasibility_service=feasibility_service,
     )
 
     # Register blueprints

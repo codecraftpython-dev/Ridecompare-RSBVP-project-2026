@@ -129,12 +129,34 @@
   const journeyTrendsChartCanvas = document.getElementById("journey-trends-chart");
   const trendsSingleDateNote = document.getElementById("trends-single-date-note");
 
-  const mapConfig = window.RIDECOMPARE_MAP_CONFIG || { provider: "leaflet" };
+  const demoGlobalBanner = document.getElementById("demo-mode-global-banner");
+  const tripPlannerSubtitle = document.getElementById("trip-planner-subtitle");
+  const tripModeBadge = document.getElementById("trip-mode-badge");
+  const routeMapSubtitle = document.getElementById("route-map-subtitle");
+  const modeLiveBtn = document.getElementById("mode-live-btn");
+  const modeDemoBtn = document.getElementById("mode-demo-btn");
+  const liveLocationGroup = document.getElementById("live-location-group");
+  const demoCorridorPanel = document.getElementById("demo-corridor-panel");
+  const demoJourneySelect = document.getElementById("demo-journey-select");
+  const demoJourneyHint = document.getElementById("demo-journey-hint");
+  const demoFallbackOffer = document.getElementById("demo-fallback-offer");
+  const demoFallbackOfferText = document.getElementById("demo-fallback-offer-text");
+  const demoFallbackSwitchBtn = document.getElementById("demo-fallback-switch-btn");
+  const offlineRouteMapEl = document.getElementById("offline-route-map");
+
+  const mapConfig = window.RIDECOMPARE_MAP_CONFIG || {
+    provider: "leaflet",
+    demoModeAvailable: false,
+    demoModeDefaultActive: false,
+  };
 
   const AUTOCOMPLETE_DEBOUNCE_MS = 380;
   const MIN_AUTOCOMPLETE_CHARS = 3;
 
   const state = {
+    activeMode:
+      mapConfig.demoModeAvailable && mapConfig.demoModeDefaultActive ? "demo" : "live",
+    demoJourneys: [],
     pickup: null,
     destination: null,
     autocompleteErrors: {
@@ -627,6 +649,9 @@
         }
         if (state.autocompleteErrors) state.autocompleteErrors[key] = errType;
         setStatusHint(statusEl, displayMsg, "error");
+        if (state.activeMode === "live" && typeof offerDemoModeOnLiveError === "function") {
+          offerDemoModeOnLiveError(displayMsg);
+        }
       } finally {
         if (reqId === latestRequestId) {
           pendingQuery = "";
@@ -798,7 +823,8 @@
   function formatRouteFeedback(route, idx) {
     const label = idx === 0 ? "Primary route" : `Alternative route ${idx}`;
     const summaryPart = route.summary ? ` via ${route.summary}` : "";
-    return `${label}${summaryPart} ready (${Number(route.distance_km).toFixed(2)} km, ${formatDuration(route.duration_minutes)}) for ${getSelectedVehicleLabel()} at ${state.demandMultiplier.toFixed(1)}x demand.`;
+    const prefix = state.activeMode === "demo" ? "[DEMO SAMPLE] " : "";
+    return `${prefix}${label}${summaryPart} ready (${Number(route.distance_km).toFixed(2)} km, ${formatDuration(route.duration_minutes)}) for ${getSelectedVehicleLabel()} at ${state.demandMultiplier.toFixed(1)}x demand.`;
   }
 
   async function selectAlternativeRoute(idx) {
@@ -1022,12 +1048,159 @@
     state.map.fitBounds(primaryLayer.getBounds(), { padding: [40, 40] });
   }
 
+  function hideOfflineSvgRouteMap() {
+    if (offlineRouteMapEl) {
+      offlineRouteMapEl.innerHTML = "";
+      offlineRouteMapEl.hidden = true;
+    }
+  }
+
+  function renderOfflineSvgRouteMap(activeRoute) {
+    if (!offlineRouteMapEl) return;
+    setMapOverlayState("none");
+    offlineRouteMapEl.innerHTML = "";
+
+    const header = createEl("div", "offline-map-badge-row");
+    header.appendChild(
+      createEl(
+        "span",
+        "badge badge-warning",
+        state.activeMode === "demo"
+          ? "OFFLINE DEMO GEOMETRY (ILLUSTRATIVE SAMPLE)"
+          : "OFFLINE SCHEMATIC ROUTE VIEW"
+      )
+    );
+    header.appendChild(
+      createEl(
+        "span",
+        "muted-text",
+        `${Number(activeRoute.distance_km).toFixed(2)} km · ${formatDuration(activeRoute.duration_minutes)}`
+      )
+    );
+    offlineRouteMapEl.appendChild(header);
+
+    const allPoints = [];
+    state.routes.forEach((rt) => {
+      if (Array.isArray(rt.route_coordinates)) {
+        rt.route_coordinates.forEach(([lat, lon]) => {
+          if (Number.isFinite(lat) && Number.isFinite(lon)) {
+            allPoints.push([lat, lon]);
+          }
+        });
+      }
+    });
+    if (!allPoints.length && state.pickup && state.destination) {
+      allPoints.push([state.pickup.latitude, state.pickup.longitude]);
+      allPoints.push([state.destination.latitude, state.destination.longitude]);
+    }
+
+    const svgNs = "http://www.w3.org/2000/svg";
+    const canCreateSvg = typeof document.createElementNS === "function";
+    if (canCreateSvg && allPoints.length >= 2) {
+      const lats = allPoints.map((p) => p[0]);
+      const lons = allPoints.map((p) => p[1]);
+      const minLat = Math.min(...lats);
+      const maxLat = Math.max(...lats);
+      const minLon = Math.min(...lons);
+      const maxLon = Math.max(...lons);
+      const spanLat = Math.max(maxLat - minLat, 0.01);
+      const spanLon = Math.max(maxLon - minLon, 0.01);
+
+      const width = 520;
+      const height = 260;
+      const pad = 34;
+      const project = ([lat, lon]) => {
+        const x = pad + ((lon - minLon) / spanLon) * (width - pad * 2);
+        const y = height - pad - ((lat - minLat) / spanLat) * (height - pad * 2);
+        return [Number(x.toFixed(1)), Number(y.toFixed(1))];
+      };
+
+      const svg = document.createElementNS(svgNs, "svg");
+      svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+      svg.setAttribute("class", "offline-map-svg");
+      svg.setAttribute("role", "img");
+      svg.setAttribute("aria-label", "Offline illustrative route geometry");
+
+      // Draw inactive alternatives first
+      state.routes.forEach((route, idx) => {
+        if (idx === state.activeRouteIndex) return;
+        if (!Array.isArray(route.route_coordinates) || route.route_coordinates.length < 2) return;
+        const pts = route.route_coordinates.map(project).map(([x, y]) => `${x},${y}`).join(" ");
+        const altLine = document.createElementNS(svgNs, "polyline");
+        altLine.setAttribute("points", pts);
+        altLine.setAttribute("fill", "none");
+        altLine.setAttribute("stroke", "#94a3b8");
+        altLine.setAttribute("stroke-width", "4");
+        altLine.setAttribute("stroke-dasharray", "7 6");
+        altLine.setAttribute("style", "cursor:pointer");
+        altLine.addEventListener("click", () => selectAlternativeRoute(idx));
+        svg.appendChild(altLine);
+      });
+
+      // Active corridor polyline
+      if (Array.isArray(activeRoute.route_coordinates) && activeRoute.route_coordinates.length >= 2) {
+        const activePts = activeRoute.route_coordinates
+          .map(project)
+          .map(([x, y]) => `${x},${y}`)
+          .join(" ");
+        const activeLine = document.createElementNS(svgNs, "polyline");
+        activeLine.setAttribute("points", activePts);
+        activeLine.setAttribute("fill", "none");
+        activeLine.setAttribute("stroke", "#059669");
+        activeLine.setAttribute("stroke-width", "5.5");
+        activeLine.setAttribute("stroke-linecap", "round");
+        activeLine.setAttribute("stroke-linejoin", "round");
+        svg.appendChild(activeLine);
+      }
+
+      if (state.pickup && state.destination) {
+        const [px, py] = project([state.pickup.latitude, state.pickup.longitude]);
+        const [dx, dy] = project([state.destination.latitude, state.destination.longitude]);
+
+        const pDot = document.createElementNS(svgNs, "circle");
+        pDot.setAttribute("cx", String(px));
+        pDot.setAttribute("cy", String(py));
+        pDot.setAttribute("r", "7");
+        pDot.setAttribute("fill", "#2563eb");
+        pDot.setAttribute("stroke", "#ffffff");
+        pDot.setAttribute("stroke-width", "2.5");
+        svg.appendChild(pDot);
+
+        const dDot = document.createElementNS(svgNs, "circle");
+        dDot.setAttribute("cx", String(dx));
+        dDot.setAttribute("cy", String(dy));
+        dDot.setAttribute("r", "7");
+        dDot.setAttribute("fill", "#dc2626");
+        dDot.setAttribute("stroke", "#ffffff");
+        dDot.setAttribute("stroke-width", "2.5");
+        svg.appendChild(dDot);
+      }
+
+      offlineRouteMapEl.appendChild(svg);
+    }
+
+    const legend = createEl("div", "offline-map-legend");
+    const pName = state.pickup ? state.pickup.name || state.pickup.display_name : "Pickup";
+    const dName = state.destination ? state.destination.name || state.destination.display_name : "Destination";
+    legend.appendChild(createEl("span", "", `Origin: ${pName}`));
+    legend.appendChild(createEl("span", "", `Destination: ${dName}`));
+    offlineRouteMapEl.appendChild(legend);
+    offlineRouteMapEl.hidden = false;
+  }
+
   async function renderRouteOnMap() {
     const activeRoute = state.routes[state.activeRouteIndex];
     if (!activeRoute || !state.pickup || !state.destination) return;
 
     updateRouteMetrics(activeRoute);
 
+    // Offline Demo Mode uses local vector geometry directly so it makes zero Google Maps / tile requests.
+    if (state.activeMode === "demo") {
+      renderOfflineSvgRouteMap(activeRoute);
+      return;
+    }
+
+    hideOfflineSvgRouteMap();
     if (state.mapProvider === "google") {
       await renderGoogleRouteOnMap(activeRoute);
     } else {
@@ -1062,9 +1235,184 @@
   }
 
   /* -------------------------------------------------------
-     Route Calculation Flow (POST /api/routes)
+     Milestone 10: Explicit Demo Mode Switcher & Error Recovery
   ------------------------------------------------------- */
+  function hideDemoFallbackOffer() {
+    if (demoFallbackOffer) demoFallbackOffer.hidden = true;
+  }
+
+  function offerDemoModeOnLiveError(reasonMessage) {
+    if (!mapConfig.demoModeAvailable || !demoFallbackOffer) return;
+    if (demoFallbackOfferText) {
+      demoFallbackOfferText.textContent =
+        `${reasonMessage || "Live routing/location lookup is unavailable."} ` +
+        "Live mode will not fabricate routes — you can explicitly switch to Offline Demo Mode to demonstrate curated sample Indian corridors.";
+    }
+    demoFallbackOffer.hidden = false;
+  }
+
+  async function loadDemoJourneysCatalog() {
+    if (!demoJourneySelect) return;
+    try {
+      const resp = await fetch("/api/demo/journeys", {
+        headers: { Accept: "application/json" },
+      });
+      const data = await resp.json();
+      if (!resp.ok || data.status !== "success" || !Array.isArray(data.journeys)) {
+        throw new Error(data.message || "Unable to load demo corridors.");
+      }
+      state.demoJourneys = data.journeys;
+      demoJourneySelect.innerHTML = "";
+      data.journeys.forEach((item) => {
+        const opt = document.createElement("option");
+        opt.value = item.demo_id;
+        opt.textContent = `${item.title} (${Number(item.distance_km).toFixed(1)} km · ${formatDuration(item.duration_minutes)})`;
+        demoJourneySelect.appendChild(opt);
+      });
+      if (demoJourneyHint && data.journeys.length) {
+        const first = data.journeys[0];
+        const elig =
+          first.vehicle_feasibility && Array.isArray(first.vehicle_feasibility.eligible_vehicles)
+            ? first.vehicle_feasibility.eligible_vehicles.map((v) => v.toUpperCase()).join(", ")
+            : "";
+        demoJourneyHint.textContent = `${first.category}${elig ? ` · Eligible: ${elig}` : ""}`;
+      }
+    } catch (err) {
+      showFormFeedback(err.message || "Offline demo corridors unavailable.", "error");
+    }
+  }
+
+  function setActiveMode(nextMode) {
+    const resolved = nextMode === "demo" && mapConfig.demoModeAvailable ? "demo" : "live";
+    state.activeMode = resolved;
+    const isDemo = resolved === "demo";
+
+    if (demoGlobalBanner) demoGlobalBanner.hidden = !isDemo;
+    if (liveLocationGroup) liveLocationGroup.hidden = isDemo;
+    if (demoCorridorPanel) demoCorridorPanel.hidden = !isDemo;
+    hideDemoFallbackOffer();
+    hideFormFeedback();
+
+    if (modeLiveBtn) {
+      modeLiveBtn.classList.toggle("is-active", !isDemo);
+      modeLiveBtn.setAttribute("aria-pressed", String(!isDemo));
+    }
+    if (modeDemoBtn) {
+      modeDemoBtn.classList.toggle("is-active", isDemo);
+      modeDemoBtn.setAttribute("aria-pressed", String(isDemo));
+    }
+    if (tripModeBadge) {
+      tripModeBadge.textContent = isDemo ? "Offline Demo Mode" : "Live Routing";
+      tripModeBadge.className = `badge ${isDemo ? "badge-warning" : "badge-accent"}`;
+    }
+    if (tripPlannerSubtitle) {
+      tripPlannerSubtitle.textContent = isDemo
+        ? "Select a curated Indian sample corridor (uses zero Google Maps / Places APIs)."
+        : "Search pickup and destination locations to compute an actual road route.";
+    }
+    if (routeMapSubtitle) {
+      routeMapSubtitle.textContent = isDemo
+        ? "Offline Exhibition Demo Mode: Illustrative static sample corridor geometry (not live navigation)."
+        : "Road-route visualization with distance, duration, and clickable alternatives.";
+    }
+
+    // Clear active route/comparison state strictly when switching modes so live and demo never mix
+    state.routes = [];
+    state.activeRouteIndex = 0;
+    state.pickup = null;
+    state.destination = null;
+    state.lastComparison = null;
+    hideOfflineSvgRouteMap();
+    setMapOverlayState("empty");
+    updateRouteMetrics(null);
+    if (alternativesBar) alternativesBar.hidden = true;
+    resetFareComparisonUi();
+    resetRecommendationsUi();
+    resetSimulationResultsUi();
+    refreshSaveJourneyButtonState();
+
+    if (isDemo && !state.demoJourneys.length) {
+      loadDemoJourneysCatalog();
+    }
+  }
+
+  /* -------------------------------------------------------
+     Route Calculation Flow (POST /api/routes or POST /api/demo/routes)
+  ------------------------------------------------------- */
+  async function calculateDemoRoute() {
+    const demoId = demoJourneySelect ? demoJourneySelect.value : "";
+    if (!demoId) {
+      showFormFeedback("Please select a curated demo corridor.", "error");
+      return;
+    }
+
+    hideFormFeedback();
+    setMapOverlayState("loading");
+    if (compareSubmitBtn) compareSubmitBtn.disabled = true;
+    if (compareSubmitLabel) compareSubmitLabel.textContent = "Loading Demo Route...";
+
+    try {
+      const response = await fetch("/api/demo/routes", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({ demo_id: demoId }),
+      });
+      const data = await response.json();
+      if (!response.ok || data.status !== "success" || !data.route) {
+        throw new Error(data.message || `Demo corridor failed (HTTP ${response.status}).`);
+      }
+
+      state.pickup = data.pickup;
+      state.destination = data.destination;
+      const primary = {
+        distance_km: data.route.distance_km,
+        duration_minutes: data.route.duration_minutes,
+        geometry: data.route.geometry,
+        route_coordinates: data.route.route_coordinates,
+        summary: data.route.summary || null,
+        route_labels: data.route.route_labels || [],
+        is_demo: true,
+        data_source: "demo_sample",
+      };
+      const alternatives = Array.isArray(data.route.alternatives) ? data.route.alternatives : [];
+      state.routes = [primary, ...alternatives];
+      state.activeRouteIndex = 0;
+
+      await renderRouteOnMap();
+      renderAlternativesBar();
+
+      showFormFeedback(formatRouteFeedback(primary, 0), "info");
+      resetSimulationResultsUi();
+      await Promise.all([compareFaresForActiveRoute(), recommendForAvailableRoutes()]);
+      refreshSaveJourneyButtonState();
+    } catch (error) {
+      state.routes = [];
+      state.lastComparison = null;
+      resetFareComparisonUi();
+      resetRecommendationsUi();
+      resetSimulationResultsUi();
+      refreshSaveJourneyButtonState();
+      updateRouteMetrics(null);
+      if (alternativesBar) alternativesBar.hidden = true;
+      const message = error.message || "Unable to load demo route.";
+      showFormFeedback(message, "error");
+      showMapError(message);
+    } finally {
+      if (compareSubmitBtn) compareSubmitBtn.disabled = false;
+      if (compareSubmitLabel) compareSubmitLabel.textContent = "Compare Rides";
+    }
+  }
+
   async function calculateRoute() {
+    if (state.activeMode === "demo") {
+      await calculateDemoRoute();
+      return;
+    }
+
+    hideDemoFallbackOffer();
     if (!hasValidSelectedPlace(state.pickup) || !hasValidSelectedPlace(state.destination)) {
       const errs = state.autocompleteErrors || {};
       let msg =
@@ -1144,6 +1492,9 @@
       const message = error.message || "Unable to fetch road route.";
       showFormFeedback(message, "error");
       showMapError(message);
+      if (!/international|different country/i.test(message)) {
+        offerDemoModeOnLiveError(message);
+      }
     } finally {
       if (compareSubmitBtn) compareSubmitBtn.disabled = false;
       if (compareSubmitLabel) compareSubmitLabel.textContent = "Compare Rides";
@@ -1232,8 +1583,9 @@
     const journey = comparisonData.journey || {};
 
     if (fareResultsSubtitle) {
+      const demoTag = state.activeMode === "demo" ? "[DEMO SAMPLE] " : "";
       fareResultsSubtitle.textContent =
-        `Model estimates for ${Number(journey.distance_km).toFixed(2)} km, ` +
+        `${demoTag}Model estimates for ${Number(journey.distance_km).toFixed(2)} km, ` +
         `${formatDuration(journey.duration_minutes)} at ` +
         `${Number(journey.demand_multiplier || 1.0).toFixed(1)}x demand.`;
     }
@@ -1952,6 +2304,36 @@
         saveCurrentJourney();
       });
     }
+    if (modeLiveBtn) {
+      modeLiveBtn.addEventListener("click", () => {
+        setActiveMode("live");
+      });
+    }
+    if (modeDemoBtn) {
+      modeDemoBtn.addEventListener("click", () => {
+        setActiveMode("demo");
+      });
+    }
+    if (demoFallbackSwitchBtn) {
+      demoFallbackSwitchBtn.addEventListener("click", () => {
+        setActiveMode("demo");
+      });
+    }
+    if (demoJourneySelect && demoJourneyHint) {
+      demoJourneySelect.addEventListener("change", () => {
+        const match = state.demoJourneys.find((j) => j.demo_id === demoJourneySelect.value);
+        if (match) {
+          const elig =
+            match.vehicle_feasibility && Array.isArray(match.vehicle_feasibility.eligible_vehicles)
+              ? match.vehicle_feasibility.eligible_vehicles.map((v) => v.toUpperCase()).join(", ")
+              : "";
+          demoJourneyHint.textContent = `${match.category}${elig ? ` · Eligible: ${elig}` : ""}`;
+        }
+      });
+    }
+    if (state.activeMode === "demo") {
+      setActiveMode("demo");
+    }
     refreshSaveJourneyButtonState();
   }
 
@@ -1999,6 +2381,11 @@
 
   function refreshSaveJourneyButtonState() {
     if (!saveJourneyBtn) return;
+    if (state.activeMode === "demo") {
+      saveJourneyBtn.disabled = true;
+      if (saveJourneyLabel) saveJourneyLabel.textContent = "Demo Mode (Not Saved)";
+      return;
+    }
     const hasValidComparison =
       Array.isArray(state.routes) &&
       state.routes.length > 0 &&
@@ -2028,6 +2415,15 @@
   }
 
   async function saveCurrentJourney() {
+    if (state.activeMode === "demo") {
+      showSaveJourneyFeedback(
+        "Offline Demo Mode journeys are illustrative exhibition samples and are intentionally isolated from SQLite Journey History.",
+        "warning"
+      );
+      refreshSaveJourneyButtonState();
+      return;
+    }
+
     if (!state.routes.length || !state.lastComparison) {
       showSaveJourneyFeedback(
         "Complete a route and fare comparison before saving a journey.",

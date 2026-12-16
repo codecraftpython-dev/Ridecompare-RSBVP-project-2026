@@ -17,18 +17,27 @@ def _resolve_map_provider() -> str:
 
 def _base_context(active_page: str, page_title: str) -> dict:
     """Build shared template context for all pages."""
+    from ridecompare.demo_data import DEMO_DATA_DISCLAIMER
+
     return {
         "active_page": active_page,
         "page_title": page_title,
         "app_name": current_app.config["APP_NAME"],
         "app_version": current_app.config["APP_VERSION"],
         "current_milestone": current_app.config["CURRENT_MILESTONE"],
+        "app_env": current_app.config.get("FLASK_ENV", "development"),
         "providers": current_app.config["SUPPORTED_PROVIDERS"],
         "vehicles": current_app.config["SUPPORTED_VEHICLES"],
         "features": current_app.config["MILESTONE_STATUS"],
         "map_provider": _resolve_map_provider(),
         "geocoding_provider": current_app.config.get("GEOCODING_PROVIDER", "nominatim"),
         "routing_provider": current_app.config.get("ROUTING_PROVIDER", "osrm"),
+        "demo_mode_available": bool(current_app.config.get("DEMO_MODE_AVAILABLE", False)),
+        "demo_mode_default_active": bool(
+            current_app.config.get("DEMO_MODE_AVAILABLE", False)
+            and current_app.config.get("DEMO_MODE_DEFAULT_ACTIVE", False)
+        ),
+        "demo_disclaimer": DEMO_DATA_DISCLAIMER,
     }
 
 
