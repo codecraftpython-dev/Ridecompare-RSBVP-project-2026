@@ -9,6 +9,7 @@ from ridecompare.config import validate_runtime_config
 from ridecompare.services.demo_service import DemoNotFoundError, DemoValidationError
 from ridecompare.services.fare_service import FareValidationError
 from ridecompare.services.feasibility_service import FeasibilityError
+from ridecompare.services.feedback_service import FeedbackValidationError
 from ridecompare.services.geo_validation import CoordinateValidationError, parse_coordinate_point
 from ridecompare.services.history_service import (
     DuplicateJourneyError,
@@ -1066,3 +1067,29 @@ def compare_demo_journey():
         return _api_error("Not Found", str(exc), 404)
 
     return jsonify({"status": "success", **result}), 200
+
+
+@api_bp.post("/feedback")
+def submit_feedback():
+    """Validate, sanitize, and store a user feedback submission in SQLite."""
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return _api_error("Validation Error", "Request body must be a valid JSON object.", 400)
+
+    feedback_service = current_app.extensions["feedback_service"]
+    try:
+        saved = feedback_service.submit_feedback(payload)
+    except FeedbackValidationError as exc:
+        return _api_error("Validation Error", str(exc), 400)
+
+    return (
+        jsonify(
+            {
+                "status": "success",
+                "message": "Thank you for your feedback! Your submission has been saved.",
+                "feedback_id": saved["id"],
+                "feedback": saved,
+            }
+        ),
+        201,
+    )

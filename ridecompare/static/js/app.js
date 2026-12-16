@@ -4078,4 +4078,110 @@
     loadExperimentsHistory();
     loadResearchAnalysis();
   }
+
+  /* -------------------------------------------------------
+     Feedback Page (/feedback)
+  ------------------------------------------------------- */
+  const feedbackForm = document.getElementById("feedback-form");
+  if (feedbackForm) {
+    const fbNameInput = document.getElementById("feedback-name");
+    const fbEmailInput = document.getElementById("feedback-email");
+    const fbCategorySelect = document.getElementById("feedback-category");
+    const fbMessageInput = document.getElementById("feedback-message");
+    const fbCharCount = document.getElementById("feedback-char-count");
+    const fbStatus = document.getElementById("feedback-form-status");
+    const fbSubmitBtn = document.getElementById("feedback-submit-btn");
+    const fbSubmitLabel = document.getElementById("feedback-submit-label");
+
+    function showFeedbackStatus(message, variant) {
+      if (!fbStatus) return;
+      fbStatus.textContent = message;
+      let cls = "alert-info";
+      if (variant === "error") cls = "alert-error";
+      if (variant === "success") cls = "alert-success";
+      fbStatus.className = `alert-box ${cls}`;
+      fbStatus.hidden = false;
+    }
+
+    function hideFeedbackStatus() {
+      if (fbStatus) fbStatus.hidden = true;
+    }
+
+    function updateFeedbackCharCount() {
+      if (!fbCharCount || !fbMessageInput) return;
+      fbCharCount.textContent = `${fbMessageInput.value.length} / 2000`;
+    }
+
+    if (fbMessageInput) {
+      fbMessageInput.addEventListener("input", () => {
+        updateFeedbackCharCount();
+        hideFeedbackStatus();
+      });
+      updateFeedbackCharCount();
+    }
+    if (fbNameInput) fbNameInput.addEventListener("input", hideFeedbackStatus);
+    if (fbEmailInput) fbEmailInput.addEventListener("input", hideFeedbackStatus);
+    if (fbCategorySelect) fbCategorySelect.addEventListener("change", hideFeedbackStatus);
+
+    feedbackForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      hideFeedbackStatus();
+
+      const nameVal = fbNameInput ? fbNameInput.value.trim() : "";
+      const emailVal = fbEmailInput ? fbEmailInput.value.trim() : "";
+      const categoryVal = fbCategorySelect ? fbCategorySelect.value : "general";
+      const messageVal = fbMessageInput ? fbMessageInput.value.trim() : "";
+
+      if (nameVal.length < 2) {
+        showFeedbackStatus("Please enter your name (at least 2 characters).", "error");
+        if (fbNameInput && typeof fbNameInput.focus === "function") fbNameInput.focus();
+        return;
+      }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(emailVal)) {
+        showFeedbackStatus("Please enter a valid email address.", "error");
+        if (fbEmailInput && typeof fbEmailInput.focus === "function") fbEmailInput.focus();
+        return;
+      }
+      if (messageVal.length < 5) {
+        showFeedbackStatus("Please share at least 5 characters of feedback.", "error");
+        if (fbMessageInput && typeof fbMessageInput.focus === "function") fbMessageInput.focus();
+        return;
+      }
+
+      if (fbSubmitBtn) fbSubmitBtn.disabled = true;
+      if (fbSubmitLabel) fbSubmitLabel.textContent = "Submitting...";
+
+      try {
+        const resp = await fetch("/api/feedback", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+          },
+          body: JSON.stringify({
+            name: nameVal,
+            email: emailVal,
+            category: categoryVal,
+            message: messageVal,
+          }),
+        });
+        const data = await resp.json();
+        if (!resp.ok || data.status !== "success") {
+          throw new Error(data.message || "Unable to submit feedback right now.");
+        }
+
+        showFeedbackStatus(
+          data.message || "Thank you for your feedback! Your submission has been saved.",
+          "success"
+        );
+        feedbackForm.reset();
+        updateFeedbackCharCount();
+      } catch (err) {
+        showFeedbackStatus(err.message || "Failed to submit feedback.", "error");
+      } finally {
+        if (fbSubmitBtn) fbSubmitBtn.disabled = false;
+        if (fbSubmitLabel) fbSubmitLabel.textContent = "Submit Feedback";
+      }
+    });
+  }
 })();

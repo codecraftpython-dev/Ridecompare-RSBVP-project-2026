@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+
+{% block page_hero %}{% endblock %}
+
+{% block content %}
+<section class="feedback-page-section" aria-labelledby="feedback-page-heading">
+  <header class="feedback-hero-head">
+    <h1 id="feedback-page-heading" class="feedback-hero-title">Feedback</h1>
+    <p class="feedback-hero-subtitle">Tell us how we can make RideCompare faster, smarter, and more helpful.</p>
+  </header>
+
+  <div class="feedback-card-panel">
+    <form id="feedback-form" class="feedback-form" novalidate>
+      <div class="feedback-row-two">
+        <div class="form-field">
+          <label for="feedback-name" class="field-label">Name <span class="req-mark" aria-hidden="true">*</span></label>
+          <input
+            id="feedback-name"
+            name="name"
+            type="text"
+            class="text-input feedback-input"
+            placeholder="Your full name"
+            maxlength="100"
+            required
+          >
+        </div>
+
+        <div class="form-field">
+          <label for="feedback-email" class="field-label">Email <span class="req-mark" aria-hidden="true">*</span></label>
+          <input
+            id="feedback-email"
+            name="email"
+            type="email"
+            class="text-input feedback-input"
+            placeholder="you@example.com"
+            maxlength="254"
+            required
+          >
+        </div>
+      </div>
+
+      <div class="form-field">
+        <label for="feedback-category" class="field-label">Category</label>
+        <select id="feedback-category" name="category" class="text-input sim-select feedback-input">
+          <option value="general" selected>General</option>
+          <option value="suggestion">Suggestion</option>
+          <option value="bug">Bug</option>
+          <option value="praise">Praise</option>
+        </select>
+      </div>
+
+      <div class="form-field">
+        <div class="demand-header">
+          <label for="feedback-message" class="field-label">Feedback <span class="req-mark" aria-hidden="true">*</span></label>
+          <span id="feedback-char-count" class="feedback-char-count">0 / 2000</span>
+        </div>
+        <textarea
+          id="feedback-message"
+          name="message"
+          rows="5"
+          class="text-input feedback-input feedback-textarea"
+          placeholder="Share what worked well, any issue you encountered, or improvements you would like to see..."
+          maxlength="2000"
+          required
+        ></textarea>
+      </div>
+
+      <div id="feedback-form-status" class="alert-box" role="status" aria-live="polite" hidden></div>
+
+      <div class="feedback-submit-row">
+        <button id="feedback-submit-btn" type="submit" class="btn-feedback-submit">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="22" y1="2" x2="11" y2="13"></line>
+            <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+          </svg>
+          <span id="feedback-submit-label">Submit Feedback</span>
+        </button>
+      </div>
+    </form>
+  </div>
+</section>
+{% endblock %}

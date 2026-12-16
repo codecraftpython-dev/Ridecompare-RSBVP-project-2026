@@ -55,6 +55,9 @@
         <a href="{{ url_for('web.about') }}" class="nav-item {% if active_page == 'about' %}active{% endif %}">
           <span>About RideCompare</span>
         </a>
+        <a href="{{ url_for('web.feedback') }}" class="nav-item {% if active_page == 'feedback' %}active{% endif %}">
+          <span>Feedback</span>
+        </a>
         <a href="{{ url_for('web.terms') }}" class="nav-item {% if active_page == 'terms' %}active{% endif %}">
           <span>Terms &amp; Conditions</span>
         </a>
@@ -103,6 +106,7 @@
           <a href="{{ url_for('web.history') }}" class="top-nav-link {% if active_page == 'history' %}active{% endif %}">History</a>
           <a href="{{ url_for('web.research') }}" class="top-nav-link {% if active_page == 'research' %}active{% endif %}">Research Lab</a>
           <a href="{{ url_for('web.about') }}" class="top-nav-link {% if active_page == 'about' %}active{% endif %}">About</a>
+          <a href="{{ url_for('web.feedback') }}" class="top-nav-link {% if active_page == 'feedback' %}active{% endif %}">Feedback</a>
         </nav>
 
         <div class="navbar-actions">
@@ -196,6 +200,7 @@
               <li><a href="{{ url_for('web.history') }}">Journey History</a></li>
               <li><a href="{{ url_for('web.research') }}">Research Lab</a></li>
               <li><a href="{{ url_for('web.about') }}">About RideCompare</a></li>
+              <li><a href="{{ url_for('web.feedback') }}">Feedback</a></li>
               <li><a href="{{ url_for('web.terms') }}">Terms &amp; Conditions</a></li>
             </ul>
           </div>

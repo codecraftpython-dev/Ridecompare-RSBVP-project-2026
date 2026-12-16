@@ -140,7 +140,7 @@ class Milestone9ResearchTestCase(unittest.TestCase):
         mgr = DatabaseManager(v1_db)
         ver = mgr.initialize()
         self.assertEqual(ver, CURRENT_SCHEMA_VERSION)
-        self.assertEqual(ver, 2)
+        self.assertEqual(ver, 3)
 
         with mgr.connection() as c2:
             tables = {
@@ -154,13 +154,21 @@ class Milestone9ResearchTestCase(unittest.TestCase):
                 "scenario_fare_results",
                 "research_experiments",
                 "research_experiment_results",
+                "feedback_submissions",
             ):
                 self.assertIn(t, tables)
 
             migs_first = c2.execute(
                 "SELECT version, name, applied_at FROM schema_migrations ORDER BY version"
             ).fetchall()
-            self.assertEqual([(r[0], r[1]) for r in migs_first], [(1, "m8_initial_schema"), (2, "m9_research_experiments")])
+            self.assertEqual(
+                [(r[0], r[1]) for r in migs_first],
+                [
+                    (1, "m8_initial_schema"),
+                    (2, "m9_research_experiments"),
+                    (3, "feedback_submissions"),
+                ],
+            )
 
             # Existing M8 records remain completely intact
             j_row = c2.execute("SELECT id, pickup_name, distance_km FROM journeys WHERE id = 42").fetchone()
@@ -171,7 +179,7 @@ class Milestone9ResearchTestCase(unittest.TestCase):
 
         # Reinitializing must be idempotent and must not rerun or corrupt migrations
         ver_again = mgr.initialize()
-        self.assertEqual(ver_again, 2)
+        self.assertEqual(ver_again, 3)
         with mgr.connection() as c3:
             migs_second = c3.execute(
                 "SELECT version, name, applied_at FROM schema_migrations ORDER BY version"

@@ -106,3 +106,12 @@ def terms():
         "terms.html",
         **_base_context("terms", "Terms & Conditions"),
     )
+
+
+@web_bp.get("/feedback")
+def feedback():
+    """Render the Feedback page."""
+    return render_template(
+        "feedback.html",
+        **_base_context("feedback", "Feedback"),
+    )

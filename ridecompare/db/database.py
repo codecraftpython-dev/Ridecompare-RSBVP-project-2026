@@ -9,7 +9,7 @@ import sqlite3
 from threading import RLock
 from typing import Iterator
 
-CURRENT_SCHEMA_VERSION = 2
+CURRENT_SCHEMA_VERSION = 3
 
 _SCHEMA_V1_STATEMENTS: tuple[str, ...] = (
     """
@@ -182,6 +182,21 @@ _SCHEMA_V2_STATEMENTS: tuple[str, ...] = (
     "CREATE INDEX IF NOT EXISTS idx_research_res_source_journey ON research_experiment_results(source_journey_id)",
 )
 
+_SCHEMA_V3_STATEMENTS: tuple[str, ...] = (
+    """
+    CREATE TABLE IF NOT EXISTS feedback_submissions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        email TEXT NOT NULL,
+        category TEXT NOT NULL CHECK (category IN ('general', 'suggestion', 'bug', 'praise')),
+        message TEXT NOT NULL,
+        created_at TEXT NOT NULL
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS idx_feedback_created_at ON feedback_submissions(created_at DESC)",
+    "CREATE INDEX IF NOT EXISTS idx_feedback_category ON feedback_submissions(category)",
+)
+
 
 class DatabaseManager:
     """Manages SQLite connections, foreign-key enforcement, and schema migrations."""
@@ -265,6 +280,15 @@ class DatabaseManager:
                     (2, "m9_research_experiments", datetime.now(timezone.utc).isoformat()),
                 )
                 current_version = 2
+
+            if current_version < 3:
+                for stmt in _SCHEMA_V3_STATEMENTS:
+                    conn.execute(stmt)
+                conn.execute(
+                    "INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)",
+                    (3, "feedback_submissions", datetime.now(timezone.utc).isoformat()),
+                )
+                current_version = 3
 
         return current_version
 
