@@ -2803,4 +2803,849 @@
     }
     loadAnalyticsDashboard();
   }
+
+  /* -------------------------------------------------------
+     Milestone 9: Research Lab, Reproducible Experiments & CSV Export
+  ------------------------------------------------------- */
+  const researchRoot = document.getElementById("research-lab-root");
+  if (researchRoot) {
+    const resRefreshAllBtn = document.getElementById("res-refresh-all-btn");
+    const resOverviewFeedback = document.getElementById("res-overview-feedback");
+    const resKpiExperiments = document.getElementById("res-kpi-experiments");
+    const resKpiExperimentsMeta = document.getElementById("res-kpi-experiments-meta");
+    const resKpiObservations = document.getElementById("res-kpi-observations");
+    const resKpiObservationsMeta = document.getElementById("res-kpi-observations-meta");
+    const resKpiJourneys = document.getElementById("res-kpi-journeys");
+    const resKpiDuration = document.getElementById("res-kpi-duration");
+    const resKpiDurationMeta = document.getElementById("res-kpi-duration-meta");
+
+    const resConfigForm = document.getElementById("res-config-form");
+    const resExpName = document.getElementById("res-exp-name");
+    const resSelectAllJourneysBtn = document.getElementById("res-select-all-journeys-btn");
+    const resClearJourneysBtn = document.getElementById("res-clear-journeys-btn");
+    const resJourneysEmpty = document.getElementById("res-journeys-empty");
+    const resJourneysChecklist = document.getElementById("res-journeys-checklist");
+    const resVehiclesGroup = document.getElementById("res-vehicles-group");
+    const resProvidersGroup = document.getElementById("res-providers-group");
+    const resTrafficSelect = document.getElementById("res-traffic-select");
+    const resWeatherSelect = document.getElementById("res-weather-select");
+    const resDemandRange = document.getElementById("res-demand-range");
+    const resDemandInput = document.getElementById("res-demand-input");
+    const resDemandBadge = document.getElementById("res-demand-badge");
+    const resConfigSummary = document.getElementById("res-config-summary");
+    const resConfigFeedback = document.getElementById("res-config-feedback");
+    const resCreateBtn = document.getElementById("res-create-btn");
+    const resCreateRunBtn = document.getElementById("res-create-run-btn");
+    const resCreateRunLabel = document.getElementById("res-create-run-label");
+
+    const resHistoryTypeFilter = document.getElementById("res-history-type-filter");
+    const resHistoryCountBadge = document.getElementById("res-history-count-badge");
+    const resHistoryFeedback = document.getElementById("res-history-feedback");
+    const resHistoryLoading = document.getElementById("res-history-loading");
+    const resHistoryEmpty = document.getElementById("res-history-empty");
+    const resExperimentsList = document.getElementById("res-experiments-list");
+
+    const resActiveExpBadge = document.getElementById("res-active-exp-badge");
+    const resSelectedEmpty = document.getElementById("res-selected-empty");
+    const resSelectedDetail = document.getElementById("res-selected-detail");
+    const resDetailTitle = document.getElementById("res-detail-title");
+    const resDetailMeta = document.getElementById("res-detail-meta");
+    const resDetailRerunBtn = document.getElementById("res-detail-rerun-btn");
+    const resDetailExportResultsLink = document.getElementById("res-detail-export-results-link");
+    const resDetailExportSummaryLink = document.getElementById("res-detail-export-summary-link");
+    const resDetailWarnings = document.getElementById("res-detail-warnings");
+    const resDetailRecs = document.getElementById("res-detail-recs");
+    const resDetailTbody = document.getElementById("res-detail-tbody");
+
+    const resAnalysisEmpty = document.getElementById("res-analysis-empty");
+    const resAnalysisGrid = document.getElementById("res-analysis-grid");
+    const resBaselineEmptyNote = document.getElementById("res-baseline-empty-note");
+    const resBaselineChartCanvas = document.getElementById("res-baseline-chart");
+    const resBaselineInsights = document.getElementById("res-baseline-insights");
+    const resSimulatedEmptyNote = document.getElementById("res-simulated-empty-note");
+    const resSimulatedChartCanvas = document.getElementById("res-simulated-chart");
+    const resSimulatedInsights = document.getElementById("res-simulated-insights");
+
+    const researchState = {
+      savedJourneys: [],
+      journeyCheckboxes: [],
+      selectedExperimentId: null,
+      charts: {},
+    };
+
+    function showResearchAlert(el, msg, variant) {
+      if (!el) return;
+      el.textContent = msg;
+      el.className = `alert-box ${variant === "error" ? "alert-error" : "alert-info"}`;
+      el.hidden = false;
+    }
+
+    function hideResearchAlert(el) {
+      if (el) el.hidden = true;
+    }
+
+    function getCheckedValues(container, fallbackQuery) {
+      if (container && typeof container.querySelectorAll === "function") {
+        return Array.from(container.querySelectorAll('input[type="checkbox"]:checked')).map(
+          (cb) => cb.value
+        );
+      }
+      if (typeof document.querySelectorAll === "function") {
+        return Array.from(document.querySelectorAll(`${fallbackQuery}:checked`)).map(
+          (cb) => cb.value
+        );
+      }
+      return [];
+    }
+
+    function getExperimentType() {
+      if (resConfigForm && typeof resConfigForm.querySelector === "function") {
+        const checked = resConfigForm.querySelector('input[name="res_exp_type"]:checked');
+        if (checked && checked.value) return checked.value;
+      }
+      return "baseline";
+    }
+
+    function syncScenarioInputsForType() {
+      const expType = getExperimentType();
+      const isSim = expType === "simulated";
+      if (resTrafficSelect) {
+        if (!isSim) resTrafficSelect.value = "normal";
+        resTrafficSelect.disabled = !isSim;
+      }
+      if (resWeatherSelect) {
+        if (!isSim) resWeatherSelect.value = "clear";
+        resWeatherSelect.disabled = !isSim;
+      }
+      if (resDemandRange) {
+        if (!isSim) resDemandRange.value = "1";
+        resDemandRange.disabled = !isSim;
+      }
+      if (resDemandInput) {
+        if (!isSim) resDemandInput.value = "1";
+        resDemandInput.disabled = !isSim;
+      }
+      if (!isSim && resDemandBadge) {
+        resDemandBadge.textContent = "1.00x";
+      }
+      updateConfigSummary();
+    }
+
+    function getResearchDemand() {
+      if (getExperimentType() === "baseline") return 1.0;
+      const raw = resDemandInput ? Number(resDemandInput.value) : 1.0;
+      if (!Number.isFinite(raw)) return 1.0;
+      return Math.min(2.0, Math.max(1.0, Math.round(raw * 100) / 100));
+    }
+
+    function syncDemandControls(newValue) {
+      const clamped = Math.min(2.0, Math.max(1.0, Math.round(Number(newValue || 1.0) * 100) / 100));
+      if (resDemandRange) resDemandRange.value = String(clamped);
+      if (resDemandInput) resDemandInput.value = String(clamped);
+      if (resDemandBadge) resDemandBadge.textContent = `${clamped.toFixed(2)}x`;
+      updateConfigSummary();
+    }
+
+    function getSelectedJourneyIds() {
+      if (researchState.journeyCheckboxes.length) {
+        return researchState.journeyCheckboxes
+          .filter((cb) => cb.checked)
+          .map((cb) => Number(cb.value))
+          .filter((id) => Number.isInteger(id) && id > 0);
+      }
+      return getCheckedValues(resJourneysChecklist, 'input[name="res_journeys"]')
+        .map((v) => Number(v))
+        .filter((id) => Number.isInteger(id) && id > 0);
+    }
+
+    function updateConfigSummary() {
+      if (!resConfigSummary) return;
+      const jIds = getSelectedJourneyIds();
+      const vehicles = getCheckedValues(resVehiclesGroup, 'input[name="res_vehicles"]');
+      const providers = getCheckedValues(resProvidersGroup, 'input[name="res_providers"]');
+      const expType = getExperimentType();
+      const traffic = resTrafficSelect ? resTrafficSelect.value : "normal";
+      const weather = resWeatherSelect ? resWeatherSelect.value : "clear";
+      const demand = getResearchDemand();
+      const maxObservations = jIds.length * vehicles.length * providers.length;
+
+      resConfigSummary.textContent =
+        `Configuration Preview: ${jIds.length} saved journey(s) × ${vehicles.length} vehicle category(s) × ` +
+        `${providers.length} provider model(s) (up to ${maxObservations} model estimate row(s)). ` +
+        `Mode: ${expType.toUpperCase()} | Traffic: ${traffic} | Weather: ${weather} | Demand: ${demand.toFixed(2)}x. ` +
+        `Uses stored SQLite route snapshots with zero Google Maps API calls.`;
+    }
+
+    async function loadSavedJourneysForResearch() {
+      if (!resJourneysChecklist) return;
+      try {
+        const resp = await fetch("/api/history?limit=100", {
+          headers: { Accept: "application/json" },
+        });
+        const data = await resp.json();
+        if (!resp.ok || data.status !== "success") {
+          throw new Error(data.message || "Failed to load saved journeys.");
+        }
+        const journeys = Array.isArray(data.journeys) ? data.journeys : [];
+        researchState.savedJourneys = journeys;
+        researchState.journeyCheckboxes = [];
+        resJourneysChecklist.innerHTML = "";
+
+        if (!journeys.length) {
+          if (resJourneysEmpty) resJourneysEmpty.hidden = false;
+          updateConfigSummary();
+          return;
+        }
+        if (resJourneysEmpty) resJourneysEmpty.hidden = true;
+
+        journeys.forEach((j, idx) => {
+          const label = createEl("label", "res-journey-option");
+          const cb = createEl("input");
+          cb.type = "checkbox";
+          cb.name = "res_journeys";
+          cb.value = String(j.id);
+          if (idx === 0) cb.checked = true;
+          cb.addEventListener("change", updateConfigSummary);
+
+          const meta = createEl("div", "res-journey-option-meta");
+          meta.appendChild(
+            createEl(
+              "span",
+              "res-journey-option-title",
+              `#${j.id}: ${j.pickup_name} → ${j.destination_name}`
+            )
+          );
+          meta.appendChild(
+            createEl(
+              "span",
+              "res-journey-option-sub",
+              `${Number(j.distance_km).toFixed(2)} km · ${formatDuration(j.baseline_duration_minutes)} · ` +
+                `Saved ${String(j.selected_vehicle || "").toUpperCase()} (${j.route_name})`
+            )
+          );
+          label.appendChild(cb);
+          label.appendChild(meta);
+          resJourneysChecklist.appendChild(label);
+          researchState.journeyCheckboxes.push(cb);
+        });
+        updateConfigSummary();
+      } catch (err) {
+        showResearchAlert(resConfigFeedback, err.message || "Could not load saved journeys.", "error");
+      }
+    }
+
+    function renderExperimentDetail(exp) {
+      if (!resSelectedDetail || !resSelectedEmpty) return;
+      researchState.selectedExperimentId = exp.id;
+      resSelectedEmpty.hidden = true;
+      resSelectedDetail.hidden = false;
+
+      if (resActiveExpBadge) {
+        resActiveExpBadge.textContent = `Experiment #${exp.id} · ${exp.status.toUpperCase()}`;
+        resActiveExpBadge.className = `badge ${exp.status === "completed" ? "badge-info" : "badge-neutral"}`;
+      }
+      if (resDetailTitle) {
+        resDetailTitle.textContent = `#${exp.id}: ${exp.experiment_name}`;
+      }
+      if (resDetailMeta) {
+        resDetailMeta.textContent =
+          `${String(exp.experiment_type).toUpperCase()} | ${exp.journeys_count} journey(s) | ` +
+          `Traffic: ${exp.traffic_condition} | Weather: ${exp.weather_condition} | ` +
+          `Demand: ${Number(exp.demand_multiplier).toFixed(2)}x | Run count: ${exp.run_count} | ` +
+          `Model: ${exp.fare_model_version}`;
+      }
+      if (resDetailExportResultsLink) {
+        resDetailExportResultsLink.href = `/api/research/experiments/${exp.id}/export?type=results`;
+      }
+      if (resDetailExportSummaryLink) {
+        resDetailExportSummaryLink.href = `/api/research/experiments/${exp.id}/export?type=summary`;
+      }
+
+      if (resDetailWarnings) {
+        const ineligible =
+          exp.execution_summary && Array.isArray(exp.execution_summary.ineligible_combinations)
+            ? exp.execution_summary.ineligible_combinations
+            : [];
+        if (ineligible.length) {
+          resDetailWarnings.textContent =
+            "Vehicle Feasibility Exclusions: " +
+            ineligible.map((x) => `Journey #${x.journey_id} (${x.vehicle_name}): ${x.reason}`).join(" ");
+          resDetailWarnings.hidden = false;
+        } else {
+          resDetailWarnings.hidden = true;
+        }
+      }
+
+      if (resDetailRecs) {
+        resDetailRecs.innerHTML = "";
+        const recs = Array.isArray(exp.recommendations) ? exp.recommendations : [];
+        recs.slice(0, 3).forEach((rec) => {
+          const card = createEl("div", "detail-rec-card");
+          card.appendChild(
+            createEl("span", "detail-summary-label", `Journey #${rec.journey_id} · ${rec.vehicle_name}`)
+          );
+          if (rec.cheapest) {
+            card.appendChild(
+              createEl(
+                "strong",
+                "detail-summary-value",
+                `Cheapest: ${rec.cheapest.provider_name} (${formatInr(rec.cheapest.estimated_fare)})`
+              )
+            );
+          }
+          if (rec.fastest) {
+            card.appendChild(
+              createEl(
+                "span",
+                "detail-rec-explain",
+                `Fastest: ${rec.fastest.route_name} · ${formatDuration(rec.fastest.duration_minutes)}`
+              )
+            );
+          }
+          if (rec.best_overall) {
+            card.appendChild(
+              createEl(
+                "span",
+                "detail-rec-explain",
+                `Best Overall: ${rec.best_overall.provider_name} (Score ${Number(rec.best_overall.scores.weighted_score).toFixed(4)})`
+              )
+            );
+          }
+          resDetailRecs.appendChild(card);
+        });
+      }
+
+      if (resDetailTbody) {
+        resDetailTbody.innerHTML = "";
+        const rows = Array.isArray(exp.results) ? exp.results : [];
+        if (!rows.length) {
+          const tr = createEl("tr");
+          const td = createEl("td", "", "No execution rows yet. Click 'Re-run Experiment' to execute.");
+          td.colSpan = 12;
+          tr.appendChild(td);
+          resDetailTbody.appendChild(tr);
+        } else {
+          rows.forEach((r) => {
+            const tr = createEl("tr");
+            tr.appendChild(createEl("td", "", `#${r.source_journey_id}: ${r.pickup_name} → ${r.destination_name}`));
+            tr.appendChild(createEl("td", "", r.vehicle_name));
+            tr.appendChild(createEl("td", "", r.provider_model_label));
+            tr.appendChild(createEl("td", "", `${Number(r.distance_km).toFixed(2)} km`));
+            tr.appendChild(createEl("td", "", formatDuration(r.baseline_duration_minutes)));
+            tr.appendChild(
+              createEl(
+                "td",
+                "",
+                r.simulated_duration_minutes !== null && r.simulated_duration_minutes !== undefined
+                  ? formatDuration(r.simulated_duration_minutes)
+                  : "—"
+              )
+            );
+            tr.appendChild(
+              createEl(
+                "td",
+                "",
+                `${r.traffic_condition} / ${r.weather_condition} / ${Number(r.demand_multiplier).toFixed(2)}x`
+              )
+            );
+            tr.appendChild(createEl("td", "", formatInr(r.base_fare)));
+            tr.appendChild(createEl("td", "", formatInr(r.distance_charge)));
+            tr.appendChild(createEl("td", "", formatInr(r.time_charge)));
+            tr.appendChild(createEl("td", "", formatInr(r.demand_adjustment)));
+            tr.appendChild(createEl("td", "fare-total-cell", formatInr(r.final_fare)));
+            resDetailTbody.appendChild(tr);
+          });
+        }
+      }
+    }
+
+    async function inspectExperiment(expId) {
+      hideResearchAlert(resHistoryFeedback);
+      try {
+        const resp = await fetch(`/api/research/experiments/${expId}`, {
+          headers: { Accept: "application/json" },
+        });
+        const data = await resp.json();
+        if (!resp.ok || data.status !== "success") {
+          throw new Error(data.message || "Unable to load experiment details.");
+        }
+        renderExperimentDetail(data.experiment);
+        await loadExperimentsHistory();
+      } catch (err) {
+        showResearchAlert(resHistoryFeedback, err.message || "Error loading experiment.", "error");
+      }
+    }
+
+    async function rerunExperimentById(expId) {
+      hideResearchAlert(resHistoryFeedback);
+      try {
+        const resp = await fetch(`/api/research/experiments/${expId}/run`, {
+          method: "POST",
+          headers: { Accept: "application/json" },
+        });
+        const data = await resp.json();
+        if (!resp.ok || data.status !== "success") {
+          throw new Error(data.message || "Experiment execution failed.");
+        }
+        showResearchAlert(resHistoryFeedback, data.message || "Experiment executed.", "info");
+        renderExperimentDetail(data.experiment);
+        await Promise.all([loadExperimentsHistory(), loadResearchAnalysis()]);
+      } catch (err) {
+        showResearchAlert(resHistoryFeedback, err.message || "Execution failed.", "error");
+      }
+    }
+
+    async function deleteExperimentById(expId) {
+      hideResearchAlert(resHistoryFeedback);
+      try {
+        const resp = await fetch(`/api/research/experiments/${expId}`, {
+          method: "DELETE",
+          headers: { Accept: "application/json" },
+        });
+        const data = await resp.json();
+        if (!resp.ok || data.status !== "success") {
+          throw new Error(data.message || "Failed to delete experiment.");
+        }
+        if (researchState.selectedExperimentId === expId) {
+          researchState.selectedExperimentId = null;
+          if (resSelectedDetail) resSelectedDetail.hidden = true;
+          if (resSelectedEmpty) resSelectedEmpty.hidden = false;
+          if (resActiveExpBadge) resActiveExpBadge.textContent = "No Experiment Selected";
+        }
+        showResearchAlert(resHistoryFeedback, data.message || "Experiment deleted.", "info");
+        await Promise.all([loadExperimentsHistory(), loadResearchAnalysis()]);
+      } catch (err) {
+        showResearchAlert(resHistoryFeedback, err.message || "Delete failed.", "error");
+      }
+    }
+
+    async function loadExperimentsHistory() {
+      if (!resExperimentsList) return;
+      if (resHistoryLoading) resHistoryLoading.hidden = false;
+      try {
+        const filterVal = resHistoryTypeFilter ? resHistoryTypeFilter.value : "";
+        const qs = filterVal ? `?type=${encodeURIComponent(filterVal)}` : "";
+        const resp = await fetch(`/api/research/experiments${qs}`, {
+          headers: { Accept: "application/json" },
+        });
+        const data = await resp.json();
+        if (!resp.ok || data.status !== "success") {
+          throw new Error(data.message || "Unable to fetch experiment history.");
+        }
+
+        const list = Array.isArray(data.experiments) ? data.experiments : [];
+        if (resHistoryCountBadge) {
+          resHistoryCountBadge.textContent = `${list.length} Experiment${list.length === 1 ? "" : "s"}`;
+        }
+        resExperimentsList.innerHTML = "";
+        if (!list.length) {
+          if (resHistoryEmpty) resHistoryEmpty.hidden = false;
+          return;
+        }
+        if (resHistoryEmpty) resHistoryEmpty.hidden = true;
+
+        list.forEach((exp) => {
+          const card = createEl(
+            "article",
+            `res-exp-card${researchState.selectedExperimentId === exp.id ? " is-selected" : ""}`
+          );
+          const top = createEl("div", "res-exp-card-top");
+          const left = createEl("div");
+          left.appendChild(
+            createEl("h3", "history-card-route", `#${exp.id}: ${exp.experiment_name}`)
+          );
+          const badges = createEl("div", "res-exp-badges");
+          badges.appendChild(
+            createEl(
+              "span",
+              `badge ${exp.experiment_type === "baseline" ? "badge-info" : "badge-accent"}`,
+              exp.experiment_type === "baseline" ? "Baseline" : "Simulated"
+            )
+          );
+          badges.appendChild(
+            createEl(
+              "span",
+              `badge ${exp.status === "completed" ? "badge-info" : "badge-neutral"}`,
+              exp.status.toUpperCase()
+            )
+          );
+          badges.appendChild(
+            createEl(
+              "span",
+              "history-meta-badge",
+              `${exp.journeys_count} journey(s) · ${exp.vehicle_names.join(", ")} · ${exp.result_count} rows`
+            )
+          );
+          badges.appendChild(
+            createEl(
+              "span",
+              "history-meta-badge",
+              `${exp.traffic_condition} / ${exp.weather_condition} / ${Number(exp.demand_multiplier).toFixed(2)}x`
+            )
+          );
+          left.appendChild(badges);
+
+          const actions = createEl("div", "res-exp-actions");
+          const inspectBtn = createEl("button", "btn-outline-animated btn-sm", "Inspect Results");
+          inspectBtn.type = "button";
+          inspectBtn.addEventListener("click", () => inspectExperiment(exp.id));
+
+          const runBtn = createEl("button", "btn-outline-animated btn-sm", exp.run_count > 0 ? "Re-run" : "Run");
+          runBtn.type = "button";
+          runBtn.addEventListener("click", () => rerunExperimentById(exp.id));
+
+          const csvLink = createEl("a", "btn-outline-animated btn-sm", "CSV");
+          csvLink.href = `/api/research/experiments/${exp.id}/export?type=results`;
+
+          const delBtn = createEl("button", "btn-outline-animated btn-sm btn-danger-outline", "Delete");
+          delBtn.type = "button";
+          delBtn.addEventListener("click", () => deleteExperimentById(exp.id));
+
+          actions.appendChild(inspectBtn);
+          actions.appendChild(runBtn);
+          actions.appendChild(csvLink);
+          actions.appendChild(delBtn);
+
+          top.appendChild(left);
+          top.appendChild(actions);
+          card.appendChild(top);
+          resExperimentsList.appendChild(card);
+        });
+      } catch (err) {
+        showResearchAlert(resHistoryFeedback, err.message || "Error loading experiments.", "error");
+      } finally {
+        if (resHistoryLoading) resHistoryLoading.hidden = true;
+      }
+    }
+
+    function destroyResearchCharts() {
+      Object.keys(researchState.charts).forEach((key) => {
+        if (researchState.charts[key] && typeof researchState.charts[key].destroy === "function") {
+          researchState.charts[key].destroy();
+        }
+        delete researchState.charts[key];
+      });
+    }
+
+    function renderAnalysisCharts(data) {
+      destroyResearchCharts();
+      const base = data.baseline_analysis || {};
+      const sim = data.simulated_analysis || {};
+
+      if (resBaselineInsights) {
+        resBaselineInsights.innerHTML = "";
+        if (base.has_data) {
+          resBaselineInsights.appendChild(
+            createEl(
+              "div",
+              "res-insight-row",
+              `Sample size: n=${base.sample_count} estimates across ${base.experiment_count} baseline experiment(s). ` +
+                `Avg baseline duration: ${formatDuration(base.average_baseline_duration_minutes)}.`
+            )
+          );
+          if (base.potential_savings && base.potential_savings.comparable_groups_count > 0) {
+            resBaselineInsights.appendChild(
+              createEl(
+                "div",
+                "res-insight-row",
+                `Comparable groups: ${base.potential_savings.comparable_groups_count} | ` +
+                  `Avg provider spread: ${formatInr(base.potential_savings.average_savings_inr)} ` +
+                  `(Max: ${formatInr(base.potential_savings.max_savings_inr)}).`
+              )
+            );
+          }
+        }
+      }
+
+      if (resSimulatedInsights) {
+        resSimulatedInsights.innerHTML = "";
+        if (sim.has_data && sim.duration_impact) {
+          resSimulatedInsights.appendChild(
+            createEl(
+              "div",
+              "res-insight-row",
+              `Sample size: n=${sim.sample_count} estimates across ${sim.experiment_count} simulated experiment(s). ` +
+                `Avg duration ${formatDuration(sim.duration_impact.average_baseline_duration_minutes)} → ` +
+                `${formatDuration(sim.duration_impact.average_simulated_duration_minutes)} ` +
+                `(${formatDurationDelta(sim.duration_impact.average_additional_delay_minutes)}, +${Number(sim.duration_impact.average_delay_percentage || 0).toFixed(1)}%).`
+            )
+          );
+          if (Array.isArray(sim.by_demand_multiplier) && sim.by_demand_multiplier.length) {
+            resSimulatedInsights.appendChild(
+              createEl(
+                "div",
+                "res-insight-row",
+                `Demand multiplier levels recorded: ${sim.by_demand_multiplier.map((d) => `${d.label} (n=${d.sample_count})`).join(", ")}.`
+              )
+            );
+          }
+        }
+      }
+
+      if (resBaselineEmptyNote) resBaselineEmptyNote.hidden = Boolean(base.has_data);
+      if (resSimulatedEmptyNote) resSimulatedEmptyNote.hidden = Boolean(sim.has_data);
+
+      if (typeof window.Chart !== "function") return;
+
+      if (resBaselineChartCanvas && base.has_data && Array.isArray(base.by_vehicle)) {
+        const providerDefs = [
+          { id: "uber", label: "Uber-inspired", color: "#2563eb" },
+          { id: "ola", label: "Ola-inspired", color: "#0d9488" },
+          { id: "rapido", label: "Rapido-inspired", color: "#d97706" },
+        ];
+        const vehCats = base.by_vehicle;
+        researchState.charts.baseline = new window.Chart(resBaselineChartCanvas, {
+          type: "bar",
+          data: {
+            labels: vehCats.map((c) => `${c.vehicle_name} (n=${c.sample_count})`),
+            datasets: providerDefs.map((p) => ({
+              label: p.label,
+              data: vehCats.map((c) => {
+                const match = (c.providers || []).find((pr) => pr.provider === p.id);
+                return match ? match.average_fare : null;
+              }),
+              backgroundColor: p.color,
+              borderRadius: 6,
+            })),
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+              y: { beginAtZero: true },
+            },
+          },
+        });
+      }
+
+      if (resSimulatedChartCanvas && sim.has_data && Array.isArray(sim.by_traffic_condition)) {
+        const conds = sim.by_traffic_condition;
+        researchState.charts.simulated = new window.Chart(resSimulatedChartCanvas, {
+          type: "bar",
+          data: {
+            labels: conds.map((c) => `${c.label} (n=${c.sample_count})`),
+            datasets: [
+              {
+                label: "Avg Baseline Dur. (min)",
+                data: conds.map((c) => (c.has_data ? c.average_baseline_duration_minutes : null)),
+                backgroundColor: "#94a3b8",
+                borderRadius: 6,
+              },
+              {
+                label: "Avg Simulated Dur. (min)",
+                data: conds.map((c) => (c.has_data ? c.average_simulated_duration_minutes : null)),
+                backgroundColor: "#0d9488",
+                borderRadius: 6,
+              },
+            ],
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+              y: { beginAtZero: true },
+            },
+          },
+        });
+      }
+    }
+
+    async function loadResearchAnalysis() {
+      try {
+        const resp = await fetch("/api/research/analysis", {
+          headers: { Accept: "application/json" },
+        });
+        const data = await resp.json();
+        if (!resp.ok || data.status !== "success") {
+          throw new Error(data.message || "Unable to load research analysis.");
+        }
+
+        const ov = data.overview || {};
+        if (resKpiExperiments) resKpiExperiments.textContent = String(ov.total_experiments || 0);
+        if (resKpiExperimentsMeta) {
+          resKpiExperimentsMeta.textContent = `${ov.baseline_experiments || 0} baseline · ${ov.simulated_experiments || 0} simulated completed`;
+        }
+        if (resKpiObservations) resKpiObservations.textContent = String(ov.total_result_rows || 0);
+        if (resKpiObservationsMeta) {
+          resKpiObservationsMeta.textContent = `${ov.baseline_result_rows || 0} baseline · ${ov.simulated_result_rows || 0} simulated rows`;
+        }
+        if (resKpiJourneys) resKpiJourneys.textContent = String(ov.distinct_journeys_tested || 0);
+
+        const baseDur =
+          data.baseline_analysis && data.baseline_analysis.average_baseline_duration_minutes;
+        const simDur =
+          data.simulated_analysis &&
+          data.simulated_analysis.duration_impact &&
+          data.simulated_analysis.duration_impact.average_simulated_duration_minutes;
+        if (resKpiDuration) {
+          if (baseDur !== null && baseDur !== undefined) {
+            resKpiDuration.textContent = formatDuration(baseDur);
+          } else if (simDur !== null && simDur !== undefined) {
+            resKpiDuration.textContent = formatDuration(simDur);
+          } else {
+            resKpiDuration.textContent = "--";
+          }
+        }
+        if (resKpiDurationMeta) {
+          resKpiDurationMeta.textContent =
+            simDur !== null && simDur !== undefined
+              ? `Simulated avg: ${formatDuration(simDur)}`
+              : "Awaiting simulated observations";
+        }
+
+        if (!data.has_data) {
+          if (resAnalysisEmpty) resAnalysisEmpty.hidden = false;
+          if (resAnalysisGrid) resAnalysisGrid.hidden = true;
+          destroyResearchCharts();
+          return;
+        }
+        if (resAnalysisEmpty) resAnalysisEmpty.hidden = true;
+        if (resAnalysisGrid) resAnalysisGrid.hidden = false;
+        renderAnalysisCharts(data);
+      } catch (err) {
+        showResearchAlert(resOverviewFeedback, err.message || "Error loading research analysis.", "error");
+      }
+    }
+
+    async function handleCreateExperiment(executeNow) {
+      hideResearchAlert(resConfigFeedback);
+      const name = resExpName ? resExpName.value.trim() : "";
+      const journeyIds = getSelectedJourneyIds();
+      const vehicles = getCheckedValues(resVehiclesGroup, 'input[name="res_vehicles"]');
+      const providers = getCheckedValues(resProvidersGroup, 'input[name="res_providers"]');
+      const expType = getExperimentType();
+      const traffic = resTrafficSelect ? resTrafficSelect.value : "normal";
+      const weather = resWeatherSelect ? resWeatherSelect.value : "clear";
+      const demand = getResearchDemand();
+
+      if (!name) {
+        showResearchAlert(resConfigFeedback, "Please enter a descriptive experiment name.", "error");
+        return;
+      }
+      if (!journeyIds.length) {
+        showResearchAlert(resConfigFeedback, "Please select at least one saved SQLite journey.", "error");
+        return;
+      }
+      if (!vehicles.length || !providers.length) {
+        showResearchAlert(
+          resConfigFeedback,
+          "Please select at least one vehicle category and one provider model.",
+          "error"
+        );
+        return;
+      }
+
+      if (resCreateBtn) resCreateBtn.disabled = true;
+      if (resCreateRunBtn) resCreateRunBtn.disabled = true;
+      if (resCreateRunLabel) resCreateRunLabel.textContent = executeNow ? "Running..." : "Saving...";
+
+      try {
+        const resp = await fetch("/api/research/experiments", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          body: JSON.stringify({
+            experiment_name: name,
+            journey_ids: journeyIds,
+            vehicles,
+            providers,
+            experiment_type: expType,
+            traffic,
+            weather,
+            demand_multiplier: demand,
+            execute: Boolean(executeNow),
+          }),
+        });
+        const data = await resp.json();
+        if (!resp.ok || data.status !== "success") {
+          throw new Error(data.message || "Could not create experiment.");
+        }
+        showResearchAlert(
+          resConfigFeedback,
+          executeNow
+            ? `Experiment #${data.experiment_id} created and executed reproducibly.`
+            : `Draft experiment #${data.experiment_id} saved.`,
+          "info"
+        );
+        renderExperimentDetail(data.experiment);
+        await Promise.all([loadExperimentsHistory(), loadResearchAnalysis()]);
+      } catch (err) {
+        showResearchAlert(resConfigFeedback, err.message || "Experiment failed.", "error");
+      } finally {
+        if (resCreateBtn) resCreateBtn.disabled = false;
+        if (resCreateRunBtn) resCreateRunBtn.disabled = false;
+        if (resCreateRunLabel) resCreateRunLabel.textContent = "Create & Run Experiment";
+      }
+    }
+
+    if (resConfigForm) {
+      if (typeof resConfigForm.querySelectorAll === "function") {
+        resConfigForm.querySelectorAll('input[name="res_exp_type"]').forEach((radio) => {
+          radio.addEventListener("change", syncScenarioInputsForType);
+        });
+      }
+      resConfigForm.addEventListener("submit", (event) => {
+        event.preventDefault();
+        handleCreateExperiment(true);
+      });
+    }
+    if (resCreateBtn) {
+      resCreateBtn.addEventListener("click", () => handleCreateExperiment(false));
+    }
+    if (resVehiclesGroup) {
+      resVehiclesGroup.addEventListener("change", updateConfigSummary);
+    }
+    if (resProvidersGroup) {
+      resProvidersGroup.addEventListener("change", updateConfigSummary);
+    }
+    if (resTrafficSelect) {
+      resTrafficSelect.addEventListener("change", updateConfigSummary);
+    }
+    if (resWeatherSelect) {
+      resWeatherSelect.addEventListener("change", updateConfigSummary);
+    }
+    if (resDemandRange) {
+      resDemandRange.addEventListener("input", () => syncDemandControls(resDemandRange.value));
+    }
+    if (resDemandInput) {
+      resDemandInput.addEventListener("change", () => syncDemandControls(resDemandInput.value));
+    }
+    if (resSelectAllJourneysBtn) {
+      resSelectAllJourneysBtn.addEventListener("click", () => {
+        researchState.journeyCheckboxes.forEach((cb) => {
+          cb.checked = true;
+        });
+        updateConfigSummary();
+      });
+    }
+    if (resClearJourneysBtn) {
+      resClearJourneysBtn.addEventListener("click", () => {
+        researchState.journeyCheckboxes.forEach((cb) => {
+          cb.checked = false;
+        });
+        updateConfigSummary();
+      });
+    }
+    if (resHistoryTypeFilter) {
+      resHistoryTypeFilter.addEventListener("change", () => loadExperimentsHistory());
+    }
+    if (resDetailRerunBtn) {
+      resDetailRerunBtn.addEventListener("click", () => {
+        if (researchState.selectedExperimentId) {
+          rerunExperimentById(researchState.selectedExperimentId);
+        }
+      });
+    }
+    if (resRefreshAllBtn) {
+      resRefreshAllBtn.addEventListener("click", () => {
+        loadSavedJourneysForResearch();
+        loadExperimentsHistory();
+        loadResearchAnalysis();
+      });
+    }
+
+    syncScenarioInputsForType();
+    loadSavedJourneysForResearch();
+    loadExperimentsHistory();
+    loadResearchAnalysis();
+  }
 })();

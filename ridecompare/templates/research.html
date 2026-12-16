@@ -1,18 +1,332 @@
 {% extends "base.html" %}
 
-{% block content %}
-<section class="panel">
-  <div class="panel-header">
-    <div>
-      <h2 class="panel-title">Research &amp; Experimental Module</h2>
-      <p class="panel-subtitle">Controlled multi-scenario fare modelling experiments and CSV dataset export.</p>
-    </div>
-    <span class="badge badge-neutral">Scheduled: Milestone 9</span>
-  </div>
+{% block head_extra %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" crossorigin="anonymous"></script>
+{% endblock %}
 
-  <div class="empty-state-panel">
-    <h3>Experimental Testbed Upcoming</h3>
-    <p>In Milestone 9, this module will evaluate route lengths, vehicle categories, demand multipliers, and traffic scenarios across all three provider models, computing statistical variance and exporting reproducible CSV datasets.</p>
-  </div>
-</section>
+{% block content %}
+<div id="research-lab-root" class="research-layout">
+  <!-- 1. Research Overview -->
+  <section id="res-overview-panel" class="panel" aria-labelledby="res-overview-heading">
+    <div class="panel-header">
+      <div>
+        <h2 id="res-overview-heading" class="panel-title">1. Research Overview</h2>
+        <p class="panel-subtitle">Reproducible multi-journey experiments using saved SQLite route data, transparent fare models, and CSV dataset export.</p>
+      </div>
+      <div class="comparison-header-actions">
+        <span class="badge badge-info">Zero Extra Maps Quota</span>
+        <button id="res-refresh-all-btn" type="button" class="btn-outline-animated btn-sm">Refresh Lab</button>
+      </div>
+    </div>
+
+    <div class="fare-disclaimer-box" role="note">
+      <strong>Research Integrity Notice:</strong> Saved route distances and baseline travel durations come from prior stored Google Routes snapshots. All Uber-inspired, Ola-inspired, and Rapido-inspired fares are mathematical model estimates, and traffic/weather effects are illustrative simulation assumptions — never live commercial quotations or verified dispatch availability. Baseline and simulated groups are stored and analyzed strictly separately.
+    </div>
+
+    <div id="res-overview-feedback" class="alert-box" role="status" aria-live="polite" hidden></div>
+
+    <div class="kpi-grid">
+      <div class="kpi-card">
+        <span class="kpi-label">Saved Experiments</span>
+        <strong id="res-kpi-experiments" class="kpi-value">0</strong>
+        <span id="res-kpi-experiments-meta" class="kpi-meta">0 baseline &middot; 0 simulated completed</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Recorded Observations</span>
+        <strong id="res-kpi-observations" class="kpi-value">0</strong>
+        <span id="res-kpi-observations-meta" class="kpi-meta">0 baseline &middot; 0 simulated rows</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Distinct Journeys Tested</span>
+        <strong id="res-kpi-journeys" class="kpi-value">0</strong>
+        <span class="kpi-meta">Evaluated from SQLite snapshots</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Baseline vs Simulated Avg. Duration</span>
+        <strong id="res-kpi-duration" class="kpi-value">--</strong>
+        <span id="res-kpi-duration-meta" class="kpi-meta">Awaiting completed experiments</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. Experiment Configuration & 3. Experiment Execution -->
+  <section id="res-config-panel" class="panel" aria-labelledby="res-config-heading">
+    <div class="panel-header">
+      <div>
+        <h2 id="res-config-heading" class="panel-title">2. Experiment Configuration &amp; 3. Execution</h2>
+        <p class="panel-subtitle">Select saved journeys, vehicles, provider models, and experimental conditions without re-calling Google Routes API.</p>
+      </div>
+      <span class="badge badge-accent">Reproducible Snapshot</span>
+    </div>
+
+    <form id="res-config-form" class="research-config-form" novalidate>
+      <div class="res-form-row">
+        <div class="form-group">
+          <label for="res-exp-name" class="field-label">Experiment Name</label>
+          <input
+            id="res-exp-name"
+            type="text"
+            class="text-input"
+            maxlength="160"
+            placeholder="e.g., NCR Cab Heavy Rainy Demand Sweep"
+            required
+          >
+        </div>
+
+        <div class="form-group">
+          <span class="field-label">Experiment Type</span>
+          <div class="res-type-toggle" role="radiogroup" aria-label="Experiment Type">
+            <label class="res-radio-pill">
+              <input type="radio" name="res_exp_type" value="baseline" checked>
+              <span>Baseline (Normal &middot; Clear &middot; 1.0x)</span>
+            </label>
+            <label class="res-radio-pill">
+              <input type="radio" name="res_exp_type" value="simulated">
+              <span>Simulated Scenario</span>
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <div class="res-journeys-header">
+          <span class="field-label">Saved Journeys from SQLite</span>
+          <div class="res-mini-actions">
+            <button id="res-select-all-journeys-btn" type="button" class="btn-ghost-sm">Select All</button>
+            <button id="res-clear-journeys-btn" type="button" class="btn-ghost-sm">Clear</button>
+          </div>
+        </div>
+        <div id="res-journeys-empty" class="empty-state-panel" hidden>
+          <h3>No Saved Journeys Available</h3>
+          <p>Research experiments evaluate saved journeys stored in SQLite. Compare and save one or more routes first.</p>
+          <a href="{{ url_for('web.home') }}" class="btn-outline-animated">Go to Compare Rides</a>
+        </div>
+        <div id="res-journeys-checklist" class="res-journeys-checklist" aria-live="polite"></div>
+      </div>
+
+      <div class="res-options-grid">
+        <div class="form-group">
+          <span class="field-label">Vehicle Categories</span>
+          <div id="res-vehicles-group" class="res-check-grid">
+            {% for vehicle in vehicles %}
+            <label class="res-check-chip">
+              <input type="checkbox" name="res_vehicles" value="{{ vehicle.id }}" {% if vehicle.id == 'cab' %}checked{% endif %}>
+              <span>{{ vehicle.name }}</span>
+            </label>
+            {% endfor %}
+          </div>
+        </div>
+
+        <div class="form-group">
+          <span class="field-label">Provider Pricing Models</span>
+          <div id="res-providers-group" class="res-check-grid">
+            {% for provider in providers %}
+            <label class="res-check-chip">
+              <input type="checkbox" name="res_providers" value="{{ provider.id }}" checked>
+              <span>{{ provider.name }}-inspired</span>
+            </label>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+
+      <div class="res-scenario-grid">
+        <div class="form-group">
+          <label for="res-traffic-select" class="field-label">Traffic Condition</label>
+          <select id="res-traffic-select" class="text-input sim-select" disabled>
+            {% for cond in simulation_config.get('traffic_conditions', []) %}
+            <option value="{{ cond.id }}" data-multiplier="{{ '%.2f'|format(cond.multiplier) }}">{{ cond.label }} ({{ '%.2f'|format(cond.multiplier) }}x)</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="res-weather-select" class="field-label">Weather Condition</label>
+          <select id="res-weather-select" class="text-input sim-select" disabled>
+            {% for cond in simulation_config.get('weather_conditions', []) %}
+            <option value="{{ cond.id }}" data-multiplier="{{ '%.2f'|format(cond.multiplier) }}">{{ cond.label }} ({{ '%.2f'|format(cond.multiplier) }}x)</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="form-group">
+          <div class="demand-header">
+            <label for="res-demand-range" class="field-label">Demand Multiplier (1.0x &ndash; 2.0x)</label>
+            <span id="res-demand-badge" class="badge badge-info">1.00x</span>
+          </div>
+          <div class="demand-controls">
+            <input id="res-demand-range" type="range" min="1.0" max="2.0" step="0.1" value="1.0" class="demand-slider" disabled>
+            <input id="res-demand-input" type="number" min="1.0" max="2.0" step="0.05" value="1.0" class="text-input demand-number-input" aria-label="Experiment demand multiplier" disabled>
+          </div>
+        </div>
+      </div>
+
+      <div id="res-config-summary" class="res-config-summary" role="status" aria-live="polite">
+        Select saved journeys, vehicles, and providers to inspect the experiment execution summary.
+      </div>
+
+      <div id="res-config-feedback" class="alert-box" role="status" aria-live="polite" hidden></div>
+
+      <div class="res-execution-actions">
+        <button id="res-create-btn" type="button" class="btn-outline-animated">Save Draft Experiment</button>
+        <button id="res-create-run-btn" type="submit" class="btn-outline-animated btn-primary-outline">
+          <span id="res-create-run-label">Create &amp; Run Experiment</span>
+        </button>
+      </div>
+    </form>
+  </section>
+
+  <!-- 4. Experiment History -->
+  <section id="res-history-panel" class="panel" aria-labelledby="res-history-heading">
+    <div class="panel-header">
+      <div>
+        <h2 id="res-history-heading" class="panel-title">4. Experiment History</h2>
+        <p class="panel-subtitle">Reproducible experiment definitions stored in SQLite. Re-running uses captured route snapshots even if an original journey is removed.</p>
+      </div>
+      <div class="comparison-header-actions">
+        <select id="res-history-type-filter" class="text-input sim-select" aria-label="Filter experiments by type">
+          <option value="">All Types</option>
+          <option value="baseline">Baseline Only</option>
+          <option value="simulated">Simulated Only</option>
+        </select>
+        <span id="res-history-count-badge" class="badge badge-info">0 Experiments</span>
+      </div>
+    </div>
+
+    <div id="res-history-feedback" class="alert-box" role="status" aria-live="polite" hidden></div>
+
+    <div id="res-history-loading" class="loading-inline" hidden>
+      <span class="input-spinner" aria-hidden="true"></span>
+      <span>Loading stored experiments...</span>
+    </div>
+
+    <div id="res-history-empty" class="empty-state-panel" hidden>
+      <h3>No Experiments Recorded Yet</h3>
+      <p>Configure and run an experiment above using saved SQLite journeys to populate reproducible experimental records.</p>
+    </div>
+
+    <div id="res-experiments-list" class="res-experiments-list"></div>
+  </section>
+
+  <!-- 5. Experimental Results & Analysis -->
+  <section id="res-results-panel" class="panel" aria-labelledby="res-results-heading">
+    <div class="panel-header">
+      <div>
+        <h2 id="res-results-heading" class="panel-title">5. Experimental Results &amp; Comparative Analysis</h2>
+        <p class="panel-subtitle">Selected experiment breakdown and Chart.js research analysis with strict baseline vs. simulated separation.</p>
+      </div>
+      <span id="res-active-exp-badge" class="badge badge-neutral">No Experiment Selected</span>
+    </div>
+
+    <div id="res-selected-empty" class="empty-state-panel">
+      <h3>Select or Run an Experiment</h3>
+      <p>Click <strong>Inspect Results</strong> on any stored experiment above—or run a new experiment—to review route snapshots, fare breakdowns, recommendations, and skipped-vehicle feasibility notes.</p>
+    </div>
+
+    <div id="res-selected-detail" class="res-selected-detail" hidden>
+      <div class="res-detail-header-bar">
+        <div>
+          <h3 id="res-detail-title" class="subpanel-title">Experiment Details</h3>
+          <p id="res-detail-meta" class="muted-text"></p>
+        </div>
+        <div class="res-detail-actions">
+          <button id="res-detail-rerun-btn" type="button" class="btn-outline-animated btn-sm">Re-run Experiment</button>
+          <a id="res-detail-export-results-link" href="#" class="btn-outline-animated btn-sm">Export Results CSV</a>
+          <a id="res-detail-export-summary-link" href="#" class="btn-outline-animated btn-sm">Export Summary CSV</a>
+        </div>
+      </div>
+
+      <div id="res-detail-warnings" class="alert-box alert-info" hidden></div>
+
+      <div id="res-detail-recs" class="res-detail-recs"></div>
+
+      <div class="table-responsive">
+        <table class="breakdown-table" aria-label="Experimental fare results table">
+          <thead>
+            <tr>
+              <th>Journey</th>
+              <th>Vehicle</th>
+              <th>Provider Model</th>
+              <th>Distance</th>
+              <th>Baseline Dur.</th>
+              <th>Simulated Dur.</th>
+              <th>Conditions</th>
+              <th>Base</th>
+              <th>Distance Chg.</th>
+              <th>Time Chg.</th>
+              <th>Demand Adj.</th>
+              <th>Final Est. Fare</th>
+            </tr>
+          </thead>
+          <tbody id="res-detail-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Chart.js Research Analysis -->
+    <div id="res-analysis-empty" class="empty-state-panel" hidden>
+      <h3>Insufficient Completed Experiment Data for Analysis</h3>
+      <p>Execute at least one baseline or simulated experiment to generate research charts. RideCompare never fabricates experimental observations.</p>
+    </div>
+
+    <div id="res-analysis-grid" class="analytics-charts-grid" hidden>
+      <article class="chart-card">
+        <div class="chart-card-head">
+          <h3 class="subpanel-title">Baseline Mean Fare by Provider &amp; Vehicle (INR)</h3>
+          <p class="muted-text">Strictly baseline completed observations grouped separately by Bike, Auto, and Cab.</p>
+        </div>
+        <div id="res-baseline-empty-note" class="analytics-chart-note" hidden>No completed baseline experiment observations yet.</div>
+        <div class="chart-canvas-wrap">
+          <canvas id="res-baseline-chart" aria-label="Baseline mean fare by provider and vehicle chart"></canvas>
+        </div>
+        <div id="res-baseline-insights" class="res-analysis-insights"></div>
+      </article>
+
+      <article class="chart-card">
+        <div class="chart-card-head">
+          <h3 class="subpanel-title">Simulated Traffic &amp; Condition Duration / Fare Impact</h3>
+          <p class="muted-text">Strictly simulated completed observations across Normal, Moderate, and Heavy conditions.</p>
+        </div>
+        <div id="res-simulated-empty-note" class="analytics-chart-note" hidden>No completed simulated experiment observations yet.</div>
+        <div class="chart-canvas-wrap">
+          <canvas id="res-simulated-chart" aria-label="Simulated condition impact chart"></canvas>
+        </div>
+        <div id="res-simulated-insights" class="res-analysis-insights"></div>
+      </article>
+    </div>
+  </section>
+
+  <!-- 6. CSV Export -->
+  <section id="res-export-panel" class="panel" aria-labelledby="res-export-heading">
+    <div class="panel-header">
+      <div>
+        <h2 id="res-export-heading" class="panel-title">6. CSV Export</h2>
+        <p class="panel-subtitle">Download Excel-compatible UTF-8 (with BOM) datasets with formula-injection protection and zero secrets.</p>
+      </div>
+      <span class="badge badge-info">UTF-8 BOM &middot; Excel Ready</span>
+    </div>
+
+    <div class="res-export-grid">
+      <article class="res-export-card">
+        <h3 class="subpanel-title">A. Experiment Summary CSV</h3>
+        <p class="muted-text">Includes Experiment ID, Name, Date, Type, Status, Journey Count, Selected Vehicles, Providers, Traffic, Weather, Demand Multiplier, and Model Version.</p>
+        <div class="res-export-actions">
+          <a href="{{ url_for('api.export_all_research_experiments', type='summary') }}" class="btn-outline-animated btn-sm">Download All Summaries</a>
+          <a href="{{ url_for('api.export_all_research_experiments', type='summary', experiment_type='baseline') }}" class="btn-outline-animated btn-sm">Baseline Only</a>
+          <a href="{{ url_for('api.export_all_research_experiments', type='summary', experiment_type='simulated') }}" class="btn-outline-animated btn-sm">Simulated Only</a>
+        </div>
+      </article>
+
+      <article class="res-export-card">
+        <h3 class="subpanel-title">B. Detailed Experimental Results CSV</h3>
+        <p class="muted-text">Includes per-(experiment, journey, vehicle, provider) distance, baseline &amp; simulated duration, conditions, all INR fare components, and model version.</p>
+        <div class="res-export-actions">
+          <a href="{{ url_for('api.export_all_research_experiments', type='results') }}" class="btn-outline-animated btn-sm btn-primary-outline">Download All Results</a>
+          <a href="{{ url_for('api.export_all_research_experiments', type='results', experiment_type='baseline') }}" class="btn-outline-animated btn-sm">Baseline Only</a>
+          <a href="{{ url_for('api.export_all_research_experiments', type='results', experiment_type='simulated') }}" class="btn-outline-animated btn-sm">Simulated Only</a>
+        </div>
+      </article>
+    </div>
+  </section>
+</div>
 {% endblock %}

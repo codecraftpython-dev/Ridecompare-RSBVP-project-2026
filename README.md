@@ -8,7 +8,7 @@ RideCompare is a full-stack mobility modelling application built with Python 3.1
 
 ---
 
-## Current Progress: Milestone 8 Implemented (SQLite Database, Journey History & Analytics Dashboard)
+## Current Progress: Milestone 9 Implemented (Research Lab, Reproducible Experiments & CSV Export)
 
 ### Implemented in Milestone 1
 - Modular project layout separating Flask factory, web routes, REST API routes, and packages for services, fare/recommendation/simulation engines, and SQLite persistence.
@@ -126,14 +126,27 @@ RideCompare is a full-stack mobility modelling application built with Python 3.1
   - **History (`/history`):** Displays saved records from SQLite with text search, vehicle filter, empty state, and click-to-inspect detail drawer.
   - **Analytics (`/analytics`):** Uses Chart.js (`provider-averages-chart`, `vehicle-distribution-chart`, `journey-trends-chart`) plus KPI cards computed strictly from baseline records (`is_selected_vehicle = 1`), with provider-wise average estimated fares calculated and grouped **separately for Bike, Auto, and Cab** (never combined across vehicle categories). Simulated scenarios are summarized separately (`scenario_summary`) and are **never** counted as real journeys or mixed into baseline provider averages. Potential savings are computed only across saved journeys with `>= 2` comparable provider estimates for the selected vehicle (`max(final_fare) - min(final_fare)`). No fake/demo records are generated when the database is empty.
 
+### Implemented in Milestone 9 (Research Lab, Reproducible Experiments & CSV Export)
+- **Schema Migration V2 (`ridecompare/db/database.py`):**
+  - `research_experiments`: Stores experiment configuration, type (`baseline` vs `simulated`), status (`draft`, `completed`), selected vehicles/providers, scenario assumptions snapshot, `fare_model_version`, `app_version`, recommendations JSON, and immutable `journey_snapshots_json` so experiments remain reproducible even if an original `journeys` record is later deleted.
+  - `research_experiment_results` (`experiment_id` -> `research_experiments.id` `ON DELETE CASCADE`, `journey_id` -> `journeys.id` `ON DELETE SET NULL`, `linked_scenario_id` -> `simulation_scenarios.id` `ON DELETE SET NULL`): Stores normalized fare component breakdowns, distance, baseline duration, simulated duration (when simulated), `is_cheapest_in_group`, and `recommendation_score`.
+- **Reproducible Experiment Engine (`ridecompare/services/research_service.py`):**
+  - Reuses `FareService`, `SimulationService`, `RecommendationService`, and `FeasibilityService` directly from saved SQLite journey snapshots without calling Google Places or Google Routes APIs.
+  - Keeps **baseline** and **simulated** experiments strictly separated across storage, analysis, and visualization, displaying explicit sample sizes (`n`) and scientific disclaimers.
+  - Executes inside atomic SQLite transactions so mid-run failures roll back cleanly without partial result records.
+- **Excel-Safe CSV Export (`GET /api/research/experiments/<id>/export`, `GET /api/research/export`):**
+  - Uses Python's `csv` module with UTF-8 BOM (`\ufeff`) encoding, numeric formatting, and spreadsheet formula-injection neutralization (`=`, `+`, `-`, `@`, tab, CR prefixed with `'`) while excluding all API keys and secrets.
+  - Exports separate **Summary** (`type=summary`) and **Detailed Results** (`type=results`) CSV files for individual or filtered experiments.
+- **Research Lab Page & API (`/research`, `/api/research/*`):**
+  - Provides **Research Overview**, **Experiment Configuration**, **Experiment Execution**, **Experiment History**, **Experimental Results & Chart.js Analysis**, and **CSV Export** sections.
+
 ### Public API Usage Limitations
 - Public Nominatim and OSRM demo servers enforce strict rate limits and are suitable for academic/exhibition demonstration, not high-volume production traffic. Set `GEOCODING_BASE_URL` and `ROUTING_BASE_URL` in `.env` to point to self-hosted or commercial instances when scaling.
 
 ### Remaining Milestones
-*(Milestones 1–8 of the 10-milestone roadmap are complete.)*
+*(Milestones 1–9 of the 10-milestone roadmap are complete.)*
 
-- **Milestone 9 (Next):** Research & Experimental Module with CSV dataset export.
-- **Milestone 10:** Offline Exhibition Demo Mode, full test verification, and deployment configuration.
+- **Milestone 10 (Next):** Offline Exhibition Demo Mode, full test verification, and deployment configuration.
 
 ---
 

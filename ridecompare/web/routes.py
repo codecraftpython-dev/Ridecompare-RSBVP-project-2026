@@ -72,9 +72,12 @@ def history():
 @web_bp.get("/research")
 def research():
     """Render the Research & Experimental Module page."""
+    sim_service = current_app.extensions.get("simulation_service")
+    sim_config = sim_service.get_simulation_config_metadata() if sim_service else {}
     return render_template(
         "research.html",
         **_base_context("research", "Research Lab"),
+        simulation_config=sim_config,
     )
 
 

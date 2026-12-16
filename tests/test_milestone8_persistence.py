@@ -11,7 +11,8 @@ import tempfile
 import unittest
 
 from ridecompare import create_app
-from ridecompare.config import TestingConfig
+from ridecompare.config import Config, TestingConfig
+from ridecompare.db.database import CURRENT_SCHEMA_VERSION
 
 
 def _build_temp_config(db_path: str):
@@ -85,7 +86,9 @@ class Milestone8DatabaseAndApiTestCase(unittest.TestCase):
             version_row = conn.execute(
                 "SELECT MAX(version) FROM schema_migrations"
             ).fetchone()
-            self.assertEqual(version_row[0], 1)
+            self.assertEqual(version_row[0], CURRENT_SCHEMA_VERSION)
+            migs = conn.execute("SELECT version, name FROM schema_migrations ORDER BY version").fetchall()
+            self.assertEqual(migs[0], (1, "m8_initial_schema"))
 
             with self.app.extensions["db_manager"].connection() as managed_conn:
                 fk_enabled = managed_conn.execute("PRAGMA foreign_keys").fetchone()[0]
@@ -440,8 +443,8 @@ class Milestone8DatabaseAndApiTestCase(unittest.TestCase):
 
     def test_10_pages_render_and_milestone_metadata_updated(self) -> None:
         health = self.client.get("/api/health").get_json()
-        self.assertEqual(health["current_milestone"], 8)
-        self.assertEqual(health["version"], "0.8.0-m8")
+        self.assertEqual(health["current_milestone"], Config.CURRENT_MILESTONE)
+        self.assertEqual(health["version"], Config.APP_VERSION)
         self.assertTrue(health["milestones"]["sqlite_history_analytics"])
 
         for route_path, marker in (

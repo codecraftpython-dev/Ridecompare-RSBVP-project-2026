@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from flask import Blueprint, current_app, jsonify, request
+from flask import Blueprint, Response, current_app, jsonify, request
 
 from ridecompare.services.fare_service import FareValidationError
 from ridecompare.services.feasibility_service import FeasibilityError
@@ -14,6 +14,11 @@ from ridecompare.services.history_service import (
     HistoryValidationError,
 )
 from ridecompare.services.recommendation_service import RecommendationValidationError
+from ridecompare.services.research_service import (
+    DuplicateExperimentError,
+    ResearchNotFoundError,
+    ResearchValidationError,
+)
 from ridecompare.services.simulation_service import SimulationValidationError
 from ridecompare.services.location_service import (
     LocationAuthError,
@@ -788,3 +793,179 @@ def get_analytics_summary():
     analytics_service = current_app.extensions["analytics_service"]
     analytics_data = analytics_service.get_analytics()
     return jsonify({"status": "success", **analytics_data}), 200
+
+
+def _parse_experiment_id(experiment_id: str) -> int:
+    try:
+        parsed_id = int(experiment_id)
+    except ValueError as exc:
+        raise ResearchValidationError("Experiment ID must be a positive integer.") from exc
+    if parsed_id < 1:
+        raise ResearchValidationError("Experiment ID must be a positive integer.")
+    return parsed_id
+
+
+@api_bp.post("/research/experiments")
+def create_research_experiment():
+    """Validate and create a reproducible research experiment from saved SQLite journeys."""
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return _api_error("Validation Error", "Request body must be a valid JSON object.", 400)
+
+    research_service = current_app.extensions["research_service"]
+    try:
+        experiment = research_service.create_experiment(payload)
+        if payload.get("execute") is True:
+            experiment = research_service.execute_experiment(experiment["id"])
+    except DuplicateExperimentError as exc:
+        return _api_error("Conflict", str(exc), 409)
+    except ResearchValidationError as exc:
+        return _api_error("Validation Error", str(exc), 400)
+
+    return (
+        jsonify(
+            {
+                "status": "success",
+                "message": f"Experiment #{experiment['id']} saved successfully.",
+                "experiment_id": experiment["id"],
+                "experiment": experiment,
+            }
+        ),
+        201,
+    )
+
+
+@api_bp.get("/research/experiments")
+def list_research_experiments():
+    """List created and executed research experiments from SQLite."""
+    exp_type = request.args.get("type")
+    limit_raw = request.args.get("limit")
+    limit = 50
+    if limit_raw is not None and limit_raw != "":
+        try:
+            limit = int(limit_raw)
+        except ValueError:
+            return _api_error("Validation Error", "Parameter 'limit' must be an integer.", 400)
+
+    research_service = current_app.extensions["research_service"]
+    try:
+        data = research_service.list_experiments(experiment_type=exp_type, limit=limit)
+    except ResearchValidationError as exc:
+        return _api_error("Validation Error", str(exc), 400)
+
+    return jsonify({"status": "success", **data}), 200
+
+
+@api_bp.get("/research/experiments/<experiment_id>")
+def get_research_experiment_detail(experiment_id: str):
+    """Return full configuration, assumptions, recommendations, and results for an experiment."""
+    research_service = current_app.extensions["research_service"]
+    try:
+        parsed_id = _parse_experiment_id(experiment_id)
+        experiment = research_service.get_experiment(parsed_id)
+    except ResearchValidationError as exc:
+        return _api_error("Validation Error", str(exc), 400)
+    except ResearchNotFoundError as exc:
+        return _api_error("Not Found", str(exc), 404)
+
+    return jsonify({"status": "success", "experiment": experiment}), 200
+
+
+@api_bp.post("/research/experiments/<experiment_id>/run")
+def run_research_experiment(experiment_id: str):
+    """Execute or reproducibly re-run an experiment using its stored journey snapshots."""
+    research_service = current_app.extensions["research_service"]
+    try:
+        parsed_id = _parse_experiment_id(experiment_id)
+        experiment = research_service.execute_experiment(parsed_id)
+    except ResearchValidationError as exc:
+        return _api_error("Validation Error", str(exc), 400)
+    except ResearchNotFoundError as exc:
+        return _api_error("Not Found", str(exc), 404)
+
+    return (
+        jsonify(
+            {
+                "status": "success",
+                "message": f"Experiment #{experiment['id']} executed successfully.",
+                "experiment": experiment,
+            }
+        ),
+        200,
+    )
+
+
+@api_bp.delete("/research/experiments/<experiment_id>")
+def delete_research_experiment(experiment_id: str):
+    """Delete an experiment and cascade-remove its result records."""
+    research_service = current_app.extensions["research_service"]
+    try:
+        parsed_id = _parse_experiment_id(experiment_id)
+        deleted = research_service.delete_experiment(parsed_id)
+    except ResearchValidationError as exc:
+        return _api_error("Validation Error", str(exc), 400)
+    except ResearchNotFoundError as exc:
+        return _api_error("Not Found", str(exc), 404)
+
+    return (
+        jsonify(
+            {
+                "status": "success",
+                "message": f"Experiment #{deleted['deleted_experiment_id']} deleted.",
+                **deleted,
+            }
+        ),
+        200,
+    )
+
+
+@api_bp.get("/research/analysis")
+def get_research_analysis():
+    """Return strictly separated baseline and simulated experimental analytics."""
+    research_service = current_app.extensions["research_service"]
+    analysis = research_service.get_research_analysis()
+    return jsonify({"status": "success", **analysis}), 200
+
+
+def _csv_download_response(csv_bytes: bytes, filename: str) -> Response:
+    response = Response(csv_bytes, status=200, mimetype="text/csv; charset=utf-8")
+    response.headers["Content-Disposition"] = f'attachment; filename="{filename}"'
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@api_bp.get("/research/experiments/<experiment_id>/export")
+def export_single_research_experiment(experiment_id: str):
+    """Export CSV summary or detailed results for a single experiment."""
+    export_kind = request.args.get("type", "results")
+    research_service = current_app.extensions["research_service"]
+    try:
+        parsed_id = _parse_experiment_id(experiment_id)
+        csv_bytes, filename = research_service.export_csv(
+            export_kind=export_kind,
+            experiment_id=parsed_id,
+        )
+    except ResearchValidationError as exc:
+        return _api_error("Validation Error", str(exc), 400)
+    except ResearchNotFoundError as exc:
+        return _api_error("Not Found", str(exc), 404)
+
+    return _csv_download_response(csv_bytes, filename)
+
+
+@api_bp.get("/research/export")
+def export_all_research_experiments():
+    """Export CSV summary or detailed results across recorded experiments."""
+    export_kind = request.args.get("type", "results")
+    exp_type = request.args.get("experiment_type")
+    research_service = current_app.extensions["research_service"]
+    try:
+        csv_bytes, filename = research_service.export_csv(
+            export_kind=export_kind,
+            experiment_id=None,
+            experiment_type=exp_type,
+        )
+    except ResearchValidationError as exc:
+        return _api_error("Validation Error", str(exc), 400)
+
+    return _csv_download_response(csv_bytes, filename)

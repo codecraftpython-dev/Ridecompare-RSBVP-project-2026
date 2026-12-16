@@ -15,8 +15,8 @@ class Config:
 
     APP_NAME = "RideCompare"
     APP_SUBTITLE = "Smart Ride Fare Comparator"
-    APP_VERSION = "0.8.0-m8"
-    CURRENT_MILESTONE = 8
+    APP_VERSION = "0.9.0-m9"
+    CURRENT_MILESTONE = 9
 
     SECRET_KEY = os.getenv("SECRET_KEY", "dev-only-insecure-key-change-me")
     HOST = os.getenv("HOST", "127.0.0.1")
@@ -76,7 +76,7 @@ class Config:
         "recommendation_engine": True,
         "dynamic_simulator": True,
         "sqlite_history_analytics": True,
-        "research_csv_export": False,
+        "research_csv_export": True,
         "offline_demo_and_deployment": False,
     }
 

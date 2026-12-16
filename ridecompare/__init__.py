@@ -33,6 +33,7 @@ def create_app(config_class: type[Config] = Config) -> Flask:
     from ridecompare.services.simulation_service import SimulationService
     from ridecompare.services.history_service import HistoryService
     from ridecompare.services.analytics_service import AnalyticsService
+    from ridecompare.services.research_service import ResearchService
 
     db_manager = DatabaseManager(app.config["DATABASE_PATH"])
     db_manager.initialize()
@@ -80,6 +81,14 @@ def create_app(config_class: type[Config] = Config) -> Flask:
         feasibility_service=feasibility_service,
     )
     app.extensions["analytics_service"] = AnalyticsService(db_manager=db_manager)
+    app.extensions["research_service"] = ResearchService(
+        db_manager=db_manager,
+        fare_service=app.extensions["fare_service"],
+        recommendation_service=app.extensions["recommendation_service"],
+        simulation_service=app.extensions["simulation_service"],
+        feasibility_service=feasibility_service,
+        app_version=app.config["APP_VERSION"],
+    )
 
     # Register blueprints
     from ridecompare.web.routes import web_bp

@@ -9,7 +9,7 @@ import sqlite3
 from threading import RLock
 from typing import Iterator
 
-CURRENT_SCHEMA_VERSION = 1
+CURRENT_SCHEMA_VERSION = 2
 
 _SCHEMA_V1_STATEMENTS: tuple[str, ...] = (
     """
@@ -108,6 +108,80 @@ _SCHEMA_V1_STATEMENTS: tuple[str, ...] = (
     "CREATE INDEX IF NOT EXISTS idx_scenario_fares_scenario_id ON scenario_fare_results(scenario_id)",
 )
 
+_SCHEMA_V2_STATEMENTS: tuple[str, ...] = (
+    """
+    CREATE TABLE IF NOT EXISTS research_experiments (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        experiment_name TEXT NOT NULL,
+        experiment_type TEXT NOT NULL CHECK (experiment_type IN ('baseline', 'simulated')),
+        status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'completed', 'failed')),
+        selected_journey_ids_json TEXT NOT NULL,
+        journey_snapshots_json TEXT NOT NULL,
+        selected_vehicles_json TEXT NOT NULL,
+        selected_providers_json TEXT NOT NULL,
+        traffic_condition TEXT NOT NULL DEFAULT 'normal',
+        weather_condition TEXT NOT NULL DEFAULT 'clear',
+        traffic_multiplier REAL NOT NULL DEFAULT 1.0,
+        weather_multiplier REAL NOT NULL DEFAULT 1.0,
+        demand_multiplier REAL NOT NULL DEFAULT 1.0,
+        app_version TEXT NOT NULL,
+        fare_model_version TEXT NOT NULL,
+        assumptions_json TEXT NOT NULL,
+        recommendations_json TEXT,
+        execution_summary_json TEXT,
+        last_run_error TEXT,
+        run_count INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        executed_at TEXT
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS research_experiment_results (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        experiment_id INTEGER NOT NULL,
+        journey_id INTEGER,
+        source_journey_id INTEGER NOT NULL,
+        linked_scenario_id INTEGER,
+        pickup_name TEXT NOT NULL,
+        destination_name TEXT NOT NULL,
+        route_index INTEGER NOT NULL DEFAULT 0,
+        route_name TEXT NOT NULL,
+        experiment_type TEXT NOT NULL CHECK (experiment_type IN ('baseline', 'simulated')),
+        vehicle TEXT NOT NULL,
+        provider TEXT NOT NULL,
+        provider_model_label TEXT NOT NULL,
+        distance_km REAL NOT NULL,
+        baseline_duration_minutes REAL NOT NULL,
+        simulated_duration_minutes REAL,
+        traffic_condition TEXT NOT NULL,
+        weather_condition TEXT NOT NULL,
+        demand_multiplier REAL NOT NULL,
+        base_fare REAL NOT NULL,
+        distance_charge REAL NOT NULL,
+        time_charge REAL NOT NULL,
+        minimum_fare REAL NOT NULL,
+        minimum_fare_applied INTEGER NOT NULL DEFAULT 0,
+        minimum_fare_adjustment REAL NOT NULL DEFAULT 0.0,
+        demand_adjustment REAL NOT NULL DEFAULT 0.0,
+        additional_fixed_charges REAL NOT NULL DEFAULT 0.0,
+        final_fare REAL NOT NULL,
+        breakdown_json TEXT NOT NULL,
+        is_cheapest_in_group INTEGER NOT NULL DEFAULT 0,
+        recommendation_score REAL,
+        model_version TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY (experiment_id) REFERENCES research_experiments(id) ON DELETE CASCADE,
+        FOREIGN KEY (journey_id) REFERENCES journeys(id) ON DELETE SET NULL,
+        FOREIGN KEY (linked_scenario_id) REFERENCES simulation_scenarios(id) ON DELETE SET NULL
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS idx_research_exp_created_at ON research_experiments(created_at DESC)",
+    "CREATE INDEX IF NOT EXISTS idx_research_exp_type ON research_experiments(experiment_type)",
+    "CREATE INDEX IF NOT EXISTS idx_research_res_exp_id ON research_experiment_results(experiment_id)",
+    "CREATE INDEX IF NOT EXISTS idx_research_res_type_veh_prov ON research_experiment_results(experiment_type, vehicle, provider)",
+    "CREATE INDEX IF NOT EXISTS idx_research_res_source_journey ON research_experiment_results(source_journey_id)",
+)
+
 
 class DatabaseManager:
     """Manages SQLite connections, foreign-key enforcement, and schema migrations."""
@@ -182,6 +256,15 @@ class DatabaseManager:
                     (1, "m8_initial_schema", datetime.now(timezone.utc).isoformat()),
                 )
                 current_version = 1
+
+            if current_version < 2:
+                for stmt in _SCHEMA_V2_STATEMENTS:
+                    conn.execute(stmt)
+                conn.execute(
+                    "INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)",
+                    (2, "m9_research_experiments", datetime.now(timezone.utc).isoformat()),
+                )
+                current_version = 2
 
         return current_version
 
