@@ -1,238 +1,535 @@
-# RideCompare – Smart Ride Fare Comparator
+# 🚗 RideCompare – Smart Ride Fare Comparator
 
-**KVS / RSBVP Science Exhibition Software & Mathematical Modelling Project**
+### A Mathematical Model for Multi-Factor Ride Selection under Variable Transportation Conditions
 
-RideCompare is a full-stack mobility modelling application built with Python 3.12, Flask, SQLite, Leaflet.js, and Chart.js. It compares estimated fares across Uber-inspired, Ola-inspired, and Rapido-inspired pricing models for Bike, Auto, and Cab categories using geographical road routes and transparent mathematical equations.
+RideCompare is a web-based smart ride comparison platform developed as a science exhibition project for **RSBVP Project 2026**.
 
-> **Data Policy Notice:** All provider fares shown by RideCompare are model-based estimates calculated from configurable pricing parameters. RideCompare does not scrape private mobile applications or claim simulated prices are real-time commercial quotations.
+It uses mathematical modelling, computational thinking, route information and dynamic simulation to compare estimated ride fares across different transportation options.
 
----
+The platform helps users understand how distance, travel time, demand and changing transportation conditions can influence ride selection.
 
-## Current Progress: Milestone 10 Implemented (Offline Exhibition Demo Mode & Deployment Configuration)
-
-### Implemented in Milestone 1
-- Modular project layout separating Flask factory, web routes, REST API routes, and packages for services, fare/recommendation/simulation engines, and SQLite persistence.
-- Environment-based configuration (`ridecompare/config.py`, `.env.example`) keeping server API keys and provider settings strictly server-side.
-- Working REST endpoints:
-  - `GET /api/health` – service health, version, and milestone readiness flags.
-  - `GET /api/config` – safe public provider/vehicle configuration and data policy notice.
-- Responsive light-theme mobility dashboard skeleton (`base.html`, `index.html`, `analytics.html`, `history.html`, `research.html`, `about.html`, `styles.css`, `app.js`).
-
-### Implemented in Milestone 2 & Milestone 3 (Google Maps Platform)
-- **Server-side Location Search (`ridecompare/services/location_service.py`):**
-  - Integrates **Places API (New)** (`places:searchText`, `places:autocomplete`, and `places/{place_id}` Place Details) with `GOOGLE_MAPS_SERVER_KEY` kept strictly on the backend, WGS84 coordinate validation (`ridecompare/services/geo_validation.py`), and bounded TTL caching (`ridecompare/services/cache.py`). Also retains configurable Nominatim fallback.
-  - `GET /api/locations/search?q=...`, `GET /api/locations/autocomplete?q=...`, and `GET /api/locations/details?place_id=...`.
-- **Server-side Road Routing & Similarity Filtering (`ridecompare/services/routing_service.py`, `ridecompare/services/route_similarity.py`):**
-  - Integrates **Google Routes API** (`directions/v2:computeRoutes` with `computeAlternativeRoutes: true` and `GEO_JSON_LINESTRING`) converting metres to kilometres and duration seconds to minutes, validating GeoJSON `LineString` geometry, and filtering near-duplicate alternatives via bidirectional arc-length geometric overlap (`40 m` tolerance, `90%` threshold) without straight-line fallbacks.
-  - `POST /api/routes` validating JSON coordinates and returning route distance, duration, summary, geometry, and distinct clickable alternatives.
-- **Trip Planner & Google Maps JavaScript API (`index.html`, `app.js`, `styles.css`):**
-  - Debounced autocomplete dropdowns with keyboard navigation, place coordinate resolution, swap-and-recalculate support, loading/error states, **Google Maps JavaScript API** dynamic library rendering (`google.maps.importLibrary`) with Leaflet fallback, auto-fitted bounds, and interactive alternative route selection via both route chips and clickable map polylines.
-
-### Implemented in Milestone 4 (Mathematical Fare Calculation Engine)
-> **Disclaimer:** All fares calculated by RideCompare are mathematical estimates based on configurable model assumptions. Actual provider fares may differ. RideCompare does not scrape provider applications or represent these values as live commercial quotations.
-
-- **Centralized Pricing Assumptions (`ridecompare/pricing_config.py`):**
-  Stores illustrative `Decimal` coefficients in INR for all **9 provider-category combinations** (`Uber-inspired`, `Ola-inspired`, `Rapido-inspired` × `Bike`, `Auto`, `Cab`):
-
-  | Provider Model | Vehicle | Base (INR) | Per km (INR) | Per min (INR) | Minimum (INR) | Additional Fixed (INR) |
-  |---|---|---:|---:|---:|---:|---:|
-  | Uber-inspired | Bike | 15.00 | 5.00 | 1.00 | 25.00 | 0.00 |
-  | Uber-inspired | Auto | 25.00 | 9.00 | 1.50 | 35.00 | 0.00 |
-  | Uber-inspired | Cab | 50.00 | 12.00 | 2.00 | 75.00 | 0.00 |
-  | Ola-inspired | Bike | 12.00 | 5.50 | 0.90 | 25.00 | 0.00 |
-  | Ola-inspired | Auto | 20.00 | 9.50 | 1.40 | 35.00 | 0.00 |
-  | Ola-inspired | Cab | 45.00 | 12.50 | 1.80 | 75.00 | 0.00 |
-  | Rapido-inspired | Bike | 10.00 | 5.00 | 0.80 | 20.00 | 0.00 |
-  | Rapido-inspired | Auto | 18.00 | 9.00 | 1.30 | 30.00 | 0.00 |
-  | Rapido-inspired | Cab | 40.00 | 11.50 | 1.80 | 70.00 | 0.00 |
-
-- **Mathematical Formula (`ridecompare/services/fare_service.py`):**
-  Using `Decimal` currency rounding (`ROUND_HALF_UP` to 2 decimal places):
-  1. `Distance Charge = Distance (km) × Rate per km`
-  2. `Time Charge = Estimated Duration (minutes) × Rate per minute`
-  3. `Raw Fare = Base Fare + Distance Charge + Time Charge`
-  4. `Fare Before Demand = max(Raw Fare, Minimum Fare)`
-  5. `Fare After Demand = Fare Before Demand × Demand Multiplier` *(default `1.0`, validated in `[1.0, 2.0]`)*
-  6. `Final Fare = Fare After Demand + Additional Fixed Charges`
-- **Example Calculation (Uber-inspired Bike, `10.0 km`, `25.0 min`, `1.5x` demand):**
-  - `Distance Charge` = `10.0 × 5.00` = `₹50.00`
-  - `Time Charge` = `25.0 × 1.00` = `₹25.00`
-  - `Raw Fare` = `15.00 + 50.00 + 25.00` = `₹90.00`
-  - `Fare Before Demand` = `max(90.00, 25.00)` = `₹90.00` (`Minimum Fare Adjustment = ₹0.00`)
-  - `Fare After Demand` = `90.00 × 1.5` = `₹135.00` (`Demand Adjustment = +₹45.00`)
-  - `Final Fare` = `135.00 + 0.00` = **`₹135.00`**
-- **REST API & Dashboard Integration (`POST /api/compare`, `index.html`, `app.js`):**
-  - `POST /api/compare` accepts validated `distance_km` + `duration_minutes` (or `pickup` + `destination`), optional `vehicle`, and optional `demand_multiplier` (`1.0`–`2.0`), returning full component breakdowns for all 9 combinations.
-  - The Compare Rides dashboard renders backend-calculated provider cards for the selected vehicle alongside a full 9-combination breakdown table, updating live on route selection, vehicle switching, or demand multiplier changes.
-
-### Implemented in Milestone 5 (Intelligent Recommendation Algorithm)
-- **Recommendation Service (`ridecompare/services/recommendation_service.py`) & `POST /api/recommend`:**
-  - Evaluates all available distinct routes × all three provider models (`Uber-inspired`, `Ola-inspired`, `Rapido-inspired`) strictly within the **selected vehicle category** (`Bike`, `Auto`, or `Cab`) using `FareService` and the active demand multiplier.
-  - **Cheapest Ride:** Identifies the lowest estimated fare among valid `(provider, route)` candidates, reports the savings vs the most expensive candidate, and reports all tied options when fares are equal.
-  - **Fastest Route:** Identifies the route with the lowest Google Routes API duration (never inventing provider-specific ETA differences on the same route) and returns all tied routes when durations are equal.
-  - **Best Overall (Normalized Multi-Factor Scoring):**
-    - Min-max normalization (assigning `0.0000` when `max == min` to prevent zero division):
-      - `P = (Fare - Minimum Fare) / (Maximum Fare - Minimum Fare)`
-      - `T = (Duration - Minimum Duration) / (Maximum Duration - Minimum Duration)`
-    - Proposed full model: `Score = 0.50P + 0.30T + 0.20C` (lower is better).
-    - **Availability Limitation:** Because RideCompare has no verified live provider availability data, `C` is marked `unavailable`, excluded from active scoring, and the active weights are renormalized over `0.50 + 0.30 = 0.80`:
-      - `Active Score = (0.50P + 0.30T) / 0.80` -> **Price: `62.5%`**, **Travel time: `37.5%`**.
-  - **Worked Example (`Cab`, `1.0x` demand, 2 routes):**
-    - Route 0 (`Connaught Cir`, `10.0 km`, `25.0 min`): Uber `₹220.00`, Ola `₹215.00`, Rapido `₹200.00`
-    - Route 1 (`Outer Ring Rd`, `12.0 km`, `20.0 min`): Uber `₹234.00`, Ola `₹231.00`, Rapido `₹214.00`
-    - `Min Fare = ₹200.00`, `Max Fare = ₹234.00`; `Min Duration = 20.0 min`, `Max Duration = 25.0 min`.
-    - **Cheapest:** `Rapido · Cab` on Route 0 (`₹200.00`, saving `₹34.00` vs `₹234.00`).
-    - **Fastest:** `Outer Ring Rd` (`20.0 min`, shared by Uber, Ola, and Rapido).
-    - **Best Overall (`Rapido · Cab` on Route 1):**
-      - `P = (214 - 200) / (234 - 200) = 14 / 34 = 0.4118`
-      - `T = (20 - 20) / (25 - 20) = 0.0000`
-      - `Active Score = (0.50 × 0.4118 + 0.30 × 0.0000) / 0.80 = 0.2574` (lower than Route 0 Rapido's `0.3750`).
-
-### Implemented in Milestone 7 (Interactive Dynamic Transportation Scenario Simulator)
-> **Simulation Assumptions Disclaimer:** Traffic and weather multipliers in RideCompare are illustrative simulation assumptions, not live traffic/weather measurements or commercial provider pricing rules.
-
-- **Centralized Simulation Assumptions (`ridecompare/simulation_config.py`):**
-  - **Traffic Multipliers:** `Normal = 1.00`, `Moderate = 1.20`, `Heavy = 1.50`
-  - **Weather Multipliers:** `Clear = 1.00`, `Rainy = 1.15`
-  - **Demand Multiplier:** `1.0x` to `2.0x` (validated and applied once inside `FareService`).
-- **Duration & Impact Equations (`ridecompare/services/simulation_service.py`):**
-  - `Simulated Duration = Baseline Duration × Traffic Multiplier × Weather Multiplier` *(original Google Routes API distance and geometry remain unchanged; no additional routing calls are made)*
-  - `Additional Delay = Simulated Duration − Baseline Duration`
-  - `Delay Percentage = (Additional Delay / Baseline Duration) × 100` *(safely returns `0.0%` when baseline duration is `0`)*
-- **Fare & Recommendation Recalculation (`POST /api/simulate`):**
-  - Reuses `FareService` with original distance, simulated duration, and selected demand multiplier across all available distinct routes and all 9 `(provider, vehicle)` combinations per route.
-  - Reuses `RecommendationService` with simulated route durations and recalculated fares to produce updated **Cheapest Ride**, **Fastest Route**, and **Best Overall** rankings alongside full **Baseline vs Simulated** comparisons.
-- **Dashboard Simulator UI (`index.html`, `app.js`):**
-  - Provides Traffic selector, Weather selector, Demand Multiplier slider/input, **Run Simulation**, and **Reset to Baseline** controls, displaying stale-input warnings whenever parameters change before re-running.
-
-### Implemented in Milestone 8 (SQLite Database, Journey History & Analytics Dashboard)
-- **SQLite Persistence Layer (`ridecompare/db/database.py`):**
-  - Built-in Python `sqlite3` storage defaulting to `instance/data/ridecompare.db` (ignored in `.gitignore`, never storing API keys).
-  - Enforces `PRAGMA foreign_keys = ON` on every connection, uses atomic transactions (`DatabaseManager.transaction()`), indexes, parameterized queries, and tracks schema versions via `schema_migrations` (`CURRENT_SCHEMA_VERSION = 1`).
-  - **Schema tables & relationships:**
-    - `journeys`: Primary baseline comparison record (pickup/destination names & coordinates, `selected_route_index`, `route_name`, `distance_km`, `baseline_duration_minutes`, `selected_vehicle`, `demand_multiplier`, `fare_model_version`, `routes_snapshot_json`, `recommendations_json`, `submission_token`, `comparison_fingerprint`, `created_at`).
-    - `fare_results` (`journey_id` -> `journeys.id` `ON DELETE CASCADE`): Stores all 9 `(provider, vehicle)` baseline breakdown components (`base_fare`, `distance_charge`, `time_charge`, `minimum_fare`, `minimum_fare_applied`, `minimum_fare_adjustment`, `demand_multiplier`, `demand_adjustment`, `additional_fixed_charges`, `final_fare`, `is_selected_vehicle`).
-    - `simulation_scenarios` (`journey_id` -> `journeys.id` `ON DELETE CASCADE`): Stores optional associated non-stale simulation runs (`traffic_condition`, `weather_condition`, `demand_multiplier`, `traffic_multiplier`, `weather_multiplier`, `baseline_duration_minutes`, `simulated_duration_minutes`, `additional_delay_minutes`, `delay_percentage`, `recommendations_json`, `created_at`).
-    - `scenario_fare_results` (`scenario_id` -> `simulation_scenarios.id` `ON DELETE CASCADE`): Stores simulated provider fare breakdowns separately from baseline `fare_results`.
-- **Manual Save Journey Workflow (`ridecompare/services/history_service.py`, `index.html`, `app.js`):**
-  - Explicit **Save Journey** button saves only after a valid comparison completes (never auto-saved on page load or recalculation).
-  - Backend recomputes baseline fares and recommendations authoritatively via `FareService` and `RecommendationService`, attaches an associated simulation scenario only when non-stale (`is_stale` is not `true`), and blocks accidental duplicate submissions (`HTTP 409`) via one-time `submission_token` and a 60-second `comparison_fingerprint` check.
-- **REST API Endpoints (`ridecompare/api/routes.py`):**
-  - `POST /api/history` – Validates and persists a comparison (+ optional non-stale simulation scenario) in one transaction.
-  - `GET /api/history` – Lists saved journeys with optional `?q=`, `?vehicle=`, `?limit=`, `?offset=` filters.
-  - `GET /api/history/<journey_id>` – Returns full saved comparison details, all fare breakdowns, recommendations, route snapshot, and linked simulation scenarios.
-  - `GET /api/analytics` – Computes aggregate statistics strictly from stored SQLite records.
-- **Journey History & Chart.js Analytics (`history.html`, `analytics.html`, `ridecompare/services/analytics_service.py`):**
-  - **History (`/history`):** Displays saved records from SQLite with text search, vehicle filter, empty state, and click-to-inspect detail drawer.
-  - **Analytics (`/analytics`):** Uses Chart.js (`provider-averages-chart`, `vehicle-distribution-chart`, `journey-trends-chart`) plus KPI cards computed strictly from baseline records (`is_selected_vehicle = 1`), with provider-wise average estimated fares calculated and grouped **separately for Bike, Auto, and Cab** (never combined across vehicle categories). Simulated scenarios are summarized separately (`scenario_summary`) and are **never** counted as real journeys or mixed into baseline provider averages. Potential savings are computed only across saved journeys with `>= 2` comparable provider estimates for the selected vehicle (`max(final_fare) - min(final_fare)`). No fake/demo records are generated when the database is empty.
-
-### Implemented in Milestone 9 (Research Lab, Reproducible Experiments & CSV Export)
-- **Schema Migration V2 (`ridecompare/db/database.py`):**
-  - `research_experiments`: Stores experiment configuration, type (`baseline` vs `simulated`), status (`draft`, `completed`), selected vehicles/providers, scenario assumptions snapshot, `fare_model_version`, `app_version`, recommendations JSON, and immutable `journey_snapshots_json` so experiments remain reproducible even if an original `journeys` record is later deleted.
-  - `research_experiment_results` (`experiment_id` -> `research_experiments.id` `ON DELETE CASCADE`, `journey_id` -> `journeys.id` `ON DELETE SET NULL`, `linked_scenario_id` -> `simulation_scenarios.id` `ON DELETE SET NULL`): Stores normalized fare component breakdowns, distance, baseline duration, simulated duration (when simulated), `is_cheapest_in_group`, and `recommendation_score`.
-- **Reproducible Experiment Engine (`ridecompare/services/research_service.py`):**
-  - Reuses `FareService`, `SimulationService`, `RecommendationService`, and `FeasibilityService` directly from saved SQLite journey snapshots without calling Google Places or Google Routes APIs.
-  - Keeps **baseline** and **simulated** experiments strictly separated across storage, analysis, and visualization, displaying explicit sample sizes (`n`) and scientific disclaimers.
-  - Executes inside atomic SQLite transactions so mid-run failures roll back cleanly without partial result records.
-- **Excel-Safe CSV Export (`GET /api/research/experiments/<id>/export`, `GET /api/research/export`):**
-  - Uses Python's `csv` module with UTF-8 BOM (`\ufeff`) encoding, numeric formatting, and spreadsheet formula-injection neutralization (`=`, `+`, `-`, `@`, tab, CR prefixed with `'`) while excluding all API keys and secrets.
-  - Exports separate **Summary** (`type=summary`) and **Detailed Results** (`type=results`) CSV files for individual or filtered experiments.
-- **Research Lab Page & API (`/research`, `/api/research/*`):**
-  - Provides **Research Overview**, **Experiment Configuration**, **Experiment Execution**, **Experiment History**, **Experimental Results & Chart.js Analysis**, and **CSV Export** sections.
-
-### Implemented in Milestone 10 (Offline Exhibition Demo Mode & Deployment Configuration)
-- **Offline Exhibition Demo Mode (`ridecompare/demo_data.py`, `ridecompare/services/demo_service.py`):**
-  - Explicit user-activated Demo Mode (`DEMO_MODE_AVAILABLE`, `DEMO_MODE_DEFAULT=false`) with zero automatic or silent fallback when live APIs fail. If Google Places or Routes fails, the dashboard displays the actual error plus an explicit **Switch to Offline Demo Mode** option.
-  - Five curated deterministic Indian corridors (`Delhi CP → Noida Sector 18`, `Delhi → Agra`, `Delhi → Jaipur`, `Mumbai → Pune`, `Lucknow → Kanpur`) including primary + alternative routes. `Delhi CP → Noida Sector 18` (`18.4 km`) demonstrates all three eligible categories (`Bike`, `Auto`, `Cab`) under existing `FeasibilityService` bounds while long corridors enforce `Cab`-only intercity rules without bypassing feasibility validation.
-  - Reuses `FareService`, `RecommendationService`, `SimulationService`, `FeasibilityService`, and `format_duration`, and includes a local SVG schematic route viewer so Demo Mode requires zero external map APIs.
-  - **Strict Backend Data Isolation:** Demo payloads are tagged `is_demo: true` / `data_source: "demo_sample"`, `Save Journey` is disabled in the UI, and `POST /api/history` rejects any demo payload with `HTTP 400`, preventing demo runs from entering SQLite History, Analytics, Research Lab, or CSV exports.
-- **External CDN & Offline Readiness Audit:**
-  - **Fonts (`styles.css`):** System UI font stack (`Inter`, `Segoe UI`, `system-ui`, `sans-serif`) — zero external font CDN calls.
-  - **Charts (`analytics.html`, `research.html`):** Vendored locally at `ridecompare/static/vendor/chart.umd.min.js` (zero external `cdn.jsdelivr.net` dependency; Analytics and Research Lab charts render fully offline).
-  - **Maps (`index.html`, `app.js`):** Offline Demo Mode renders routes via the local SVG schematic route viewer (`#offline-route-map`) with zero external map calls. Live interactive street map rendering (`Google Maps JavaScript API`, `Leaflet`, `Places API New`, `Routes API`) still requires internet connectivity and configured API credentials.
-- **Production Deployment Configuration (`ridecompare/config.py`, `app.py`, `.env.example`, `requirements.txt`):**
-  - `ProductionConfig` and `FLASK_ENV=production` force `DEBUG=False`, default `DEMO_MODE_AVAILABLE=false` and `DEMO_MODE_DEFAULT=false`, load `SECRET_KEY` from `.env`/environment, and expose safe readiness diagnostics (`environment`, `debug`, `config_valid`, `active_mode`) on `GET /api/health` and `GET /api/config` without leaking secrets.
-  - Added `waitress==3.0.2` to `requirements.txt` for Windows production WSGI serving.
-
-### Remaining Milestones
-*(All 10 milestones of the RideCompare 10-milestone roadmap are implemented.)*
+> **Project Theme:** Science, Technology, and Innovation for a Sustainable & Viksit Bharat  
+> **Sub-theme:** Mathematical Modelling and Computational Thinking
 
 ---
 
-## Production Deployment Startup (Windows PowerShell / Linux)
+## 📌 Table of Contents
 
-1. Configure production `.env` (never commit `.env` or SQLite `.db` files):
-   ```dotenv
-   FLASK_ENV=production
-   FLASK_DEBUG=0
-   SECRET_KEY=<replace-with-long-random-secret>
-   HOST=127.0.0.1
-   PORT=5000
-   DEMO_MODE_AVAILABLE=false
-   DEMO_MODE_DEFAULT=false
-   ```
-   *(For offline exhibition booths only, set `DEMO_MODE_AVAILABLE=true`; leave `DEMO_MODE_DEFAULT=false` unless booting directly into demo mode.)*
-
-2. Install pinned dependencies (including `waitress`):
-   ```powershell
-   pip install -r requirements.txt
-   ```
-
-3. Start with **Waitress** WSGI server on Windows (with `DEBUG=False` forced automatically by `FLASK_ENV=production`):
-   ```powershell
-   waitress-serve --host=127.0.0.1 --port=5000 app:app
-   ```
-   Verify readiness via `GET http://127.0.0.1:5000/api/health`.
+- [Project Overview](#-project-overview)
+- [Key Features](#-key-features)
+- [How It Works](#-how-it-works)
+- [Mathematical Model](#-mathematical-model)
+- [Recommendation Engine](#-recommendation-engine)
+- [Dynamic Simulation](#-dynamic-simulation)
+- [Google Maps Integration](#-google-maps-integration)
+- [Gemini AI Integration](#-gemini-ai-integration)
+- [Research Lab](#-research-lab)
+- [Offline Exhibition Demo](#-offline-exhibition-demo)
+- [Technology Stack](#-technology-stack)
+- [Project Structure](#-project-structure)
+- [Installation and Local Setup](#-installation-and-local-setup)
+- [Environment Variables](#-environment-variables)
+- [Deployment](#-deployment)
+- [Limitations](#-limitations)
+- [Future Scope](#-future-scope)
+- [Project Objective](#-project-objective)
 
 ---
 
-## Project Structure
+## 🌟 Project Overview
 
-```text
-.
-├── app.py                          # Application entrypoint
-├── requirements.txt                # Python dependencies
-├── .env.example                    # Environment variable template
-├── ridecompare/
-│   ├── __init__.py                 # Flask application factory & error handlers
-│   ├── config.py                   # Environment-backed configuration
-│   ├── api/
-│   │   └── routes.py               # REST API endpoints (/api/health, /api/config)
-│   ├── web/
-│   │   └── routes.py               # Frontend HTML routes
-│   ├── services/                   # Location & routing services (Milestone 2)
-│   ├── engines/                    # Fare, recommendation & simulation engines (Milestones 4-7)
-│   ├── db/                         # SQLite database layer (Milestone 8)
-│   ├── templates/                  # Jinja2 HTML templates
-│   └── static/                     # CSS & JavaScript assets
-└── tests/
-    └── test_milestone1.py          # Automated tests for Milestone 1
+Choosing a suitable ride often involves comparing multiple factors, including estimated fare, travel time and changing transportation conditions.
+
+RideCompare addresses this problem through a mathematical and computational approach.
+
+It compares three ride-service-inspired fare models:
+
+- Uber-inspired
+- Ola-inspired
+- Rapido-inspired
+
+Users can compare three vehicle categories:
+
+- Bike
+- Auto
+- Cab
+
+The application uses actual route information obtained through Google Maps Platform and applies configurable mathematical fare models to generate estimated prices.
+
+RideCompare is an independent educational project. It does not represent or operate as an official product of any ride-hailing company.
+
+---
+
+## ✨ Key Features
+
+### 1. Multi-Provider Fare Comparison
+Compare estimated fares across Uber-inspired, Ola-inspired and Rapido-inspired models for Bike, Auto and Cab categories.
+
+### 2. Route-Based Comparison
+- Location autocomplete.
+- Source and destination selection.
+- Actual road distance.
+- Estimated travel duration.
+- Route visualization on an interactive map.
+- Alternative route support where available.
+
+### 3. Smart Recommendations
+
+RideCompare identifies:
+
+- **Cheapest:** Lowest estimated fare.
+- **Fastest:** Shortest estimated route duration.
+- **Best Overall:** A mathematical combination of normalized fare and travel-time scores.
+
+### 4. Dynamic Simulator
+Experiment with different transportation conditions:
+
+- Normal, Moderate and Heavy Traffic.
+- Clear and Rainy Weather.
+- Adjustable demand multiplier.
+
+Observe how simulated conditions affect estimated travel time and fare.
+
+### 5. Analytics Dashboard
+Explore saved journey data through visual summaries and analytical insights.
+
+### 6. Journey History
+- Save journeys explicitly.
+- Revisit previously saved comparisons.
+- View journey details.
+- Maintain a persistent history using SQLite storage.
+
+### 7. Research Lab
+Conduct controlled experiments, compare baseline and simulated conditions, rerun experiments and export research results as CSV files.
+
+### 8. Gemini AI Assistant
+- AI-generated ride comparison insights.
+- Floating AI assistant available throughout the application.
+- Contextual explanations to help users understand comparison results.
+
+### 9. Feedback System
+Submit project feedback through a dedicated feedback page.
+
+### 10. Offline Exhibition Demo
+Explore predefined sample journeys without requiring live Google Maps API calls.
+
+---
+
+## ⚙️ How It Works
+
+The application follows a structured workflow:
+
+1. The user selects a source and destination.
+2. Google Maps Platform provides route information.
+3. The application obtains route distance and estimated duration.
+4. The fare calculation engine processes the route information using configurable fare parameters.
+5. Estimated fares are calculated for the selected provider-inspired models and vehicle categories.
+6. The recommendation engine evaluates the results.
+7. Results are displayed through comparison cards, recommendations, maps and visualizations.
+8. Users can save journeys and explore them through History, Analytics and Research Lab.
+
+---
+
+## 🧮 Mathematical Model
+
+RideCompare uses a mathematical fare calculation model.
+
+The estimated fare is calculated using the following components:
+
+**Distance Charge**
+
+Distance Charge = Distance × Per-kilometre Rate
+
+**Time Charge**
+
+Time Charge = Duration × Per-minute Rate
+
+**Raw Fare**
+
+Raw Fare = Base Fare + Distance Charge + Time Charge
+
+**Fare Before Demand**
+
+Fare Before Demand = Maximum (Raw Fare, Minimum Fare)
+
+**Demand-Adjusted Fare**
+
+Demand-Adjusted Fare = Fare Before Demand × Demand Multiplier
+
+**Final Estimated Fare**
+
+Final Fare = Demand-Adjusted Fare + Fixed Charges
+
+The calculation uses decimal arithmetic and rounds the final result to two decimal places.
+
+### Illustrative Example
+
+Suppose the following parameters are used:
+
+| Parameter | Value |
+|---|---:|
+| Base Fare | ₹50 |
+| Distance | 10 km |
+| Per-km Rate | ₹12 |
+| Duration | 20 minutes |
+| Per-minute Rate | ₹2 |
+| Minimum Fare | ₹80 |
+| Demand Multiplier | 1.2 |
+| Fixed Charges | ₹10 |
+
+Calculation:
+
+- Distance Charge = 10 × 12 = ₹120
+- Time Charge = 20 × 2 = ₹40
+- Raw Fare = 50 + 120 + 40 = ₹210
+- Demand-Adjusted Fare = 210 × 1.2 = ₹252
+- Final Estimated Fare = 252 + 10 = **₹262**
+
+This is an illustrative mathematical example, not an actual ride-service quotation.
+
+---
+
+## 🏆 Recommendation Engine
+
+RideCompare uses a multi-factor recommendation model.
+
+### Cheapest
+
+The option with the lowest estimated fare is selected.
+
+### Fastest
+
+The option with the shortest route duration is selected.
+
+### Best Overall
+
+The Best Overall recommendation uses normalized fare and travel-time values.
+
+The normalization formula is:
+
+P = (Fare − Minimum Fare) / (Maximum Fare − Minimum Fare)
+
+T = (Duration − Minimum Duration) / (Maximum Duration − Minimum Duration)
+
+The effective weighted score is:
+
+**Score = (0.50 × P + 0.30 × T) / 0.80**
+
+The effective weights are:
+
+| Factor | Weight |
+|---|---:|
+| Price | 62.5% |
+| Travel Time | 37.5% |
+
+A lower score represents a better overall result.
+
+Availability is not included because actual provider availability is not independently verified.
+
+---
+
+## 🔄 Dynamic Simulation
+
+The Dynamic Simulator allows users to examine how changing transportation conditions can affect a journey.
+
+### Simulation Parameters
+
+| Parameter | Available Conditions |
+|---|---|
+| Traffic | Normal, Moderate, Heavy |
+| Weather | Clear, Rainy |
+| Demand | Adjustable multiplier from 1.0x to 2.0x |
+
+### Simulation Behaviour
+
+- Traffic conditions influence simulated travel duration.
+- Weather conditions influence simulated travel duration.
+- Demand multiplier influences estimated fare.
+- The same underlying fare calculation and recommendation methodology is maintained.
+
+The simulator uses illustrative assumptions rather than real-time traffic, weather or market-surge telemetry.
+
+---
+
+## 🗺️ Google Maps Integration
+
+RideCompare integrates Google Maps Platform for geographical and routing functionality.
+
+The integration includes:
+
+- Places API (New) for location search and autocomplete.
+- Place Details for location information.
+- Routes API for route calculation.
+- Traffic-aware route information where supported.
+- Alternative routes where available.
+- Google Maps JavaScript API for interactive map visualization.
+
+The geographical distance and route duration are based on available Google Maps routing information.
+
+The fare calculations themselves are generated by RideCompare's mathematical models.
+
+---
+
+## 🤖 Gemini AI Integration
+
+RideCompare integrates Google's Gemini API to provide AI-powered assistance.
+
+### AI Insights
+Users can receive AI-generated explanations related to ride comparison results.
+
+### Floating AI Assistant
+A floating chatbot is available across the application to answer questions related to RideCompare and its functionality.
+
+### Technical Implementation
+- Server-side API integration.
+- API key stored in environment variables.
+- Dedicated AI status endpoint.
+- Dedicated ride-insight endpoint.
+- Dedicated chat endpoint.
+- Input validation and request-size limits.
+- Restricted conversation history.
+- Gemini requests are blocked in Offline Exhibition Demo Mode.
+
+AI-generated explanations supplement the mathematical comparison engine. They do not replace its fare calculations.
+
+---
+
+## 🔬 Research Lab
+
+The Research Lab provides an experimental environment for studying ride-selection models.
+
+Features include:
+
+- Controlled simulation experiments.
+- Baseline versus simulated comparisons.
+- Experiment reruns.
+- Research snapshots based on saved journey data.
+- Analytical result summaries.
+- CSV export for further analysis.
+
+Baseline conditions use Normal Traffic, Clear Weather and a 1.0x demand multiplier.
+
+Simulated conditions allow demand and environmental parameters to be changed for comparative analysis.
+
+Research experiments use stored data and do not require additional Google Maps API calls.
+
+---
+
+## 📴 Offline Exhibition Demo
+
+RideCompare includes an Offline Exhibition Demo Mode designed for demonstrations where live API access may not be available.
+
+It contains five predefined sample routes:
+
+1. Delhi → Agra
+2. Delhi → Jaipur
+3. Mumbai → Pune
+4. Lucknow → Kanpur
+5. Delhi CP → Noida Sector 18
+
+### Offline Demo Characteristics
+
+- Uses predefined route data.
+- Does not require Google Maps API calls.
+- Uses local visual assets.
+- Includes fare comparison and recommendation functionality.
+- Keeps demo data separate from normal journey history, analytics and research records.
+- Does not silently switch from live mode to demo mode.
+
+Live routing and Gemini AI features require internet access and valid API configuration.
+
+---
+
+## 💻 Technology Stack
+
+| Technology | Purpose |
+|---|---|
+| Python 3.12 | Backend programming |
+| Flask | Web application framework |
+| HTML5 | Page structure |
+| CSS3 | Styling and responsive design |
+| JavaScript | Frontend functionality |
+| SQLite | Data storage |
+| Google Maps Platform | Places, Routes and Maps |
+| Google Gemini API | AI-powered assistance |
+| Chart.js | Data visualization |
+| Waitress | Production WSGI server |
+| Git & GitHub | Version control |
+| Render | Application hosting |
+
+---
+
+## 📁 Project Structure
+
+The project follows a Flask-based application structure.
+
+Key components include:
+
+- `app.py` – Application entry point.
+- `requirements.txt` – Python dependencies.
+- `.env.example` – Environment variable template.
+- `tests/` – Automated test suite.
+- `ridecompare/` – Main application package, services, templates and static assets.
+- `README.md` – Project documentation.
+
+The application separates fare calculation, recommendations, simulations, history, analytics, research and feedback into dedicated service components.
+
+---
+
+## 🚀 Installation and Local Setup
+
+### Prerequisites
+
+Install the following:
+
+- Python 3.12
+- Git
+- A code editor such as Visual Studio Code
+
+### 1. Clone the Repository
+
+```bash
+git clone https://github.com/codecraftpython-dev/Ridecompare-RSBVP-project-2026.git
 ```
 
+### 2. Open the Project Directory
+
+```bash
+cd Ridecompare-RSBVP-project-2026
+```
+
+### 3. Create a Virtual Environment
+
+```bash
+python -m venv .venv
+```
+
+### 4. Activate the Virtual Environment
+
+Windows Command Prompt:
+
+```bash
+.venv\Scripts\activate
+```
+
+Windows PowerShell:
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+```
+
+### 5. Install Dependencies
+
+```bash
+pip install -r requirements.txt
+```
+
+### 6. Configure Environment Variables
+
+Create a `.env` file using `.env.example` as the reference and add the required API credentials.
+
+Never upload your `.env` file or expose API keys publicly.
+
+### 7. Run the Application
+
+```bash
+python app.py
+```
+
+If the application is configured to use a separate Waitress production command, use the deployment command documented below.
+
+Open the local application address printed by the Flask server in your browser.
+
 ---
 
-## How to Run Locally (Windows PowerShell)
+## 🔐 Environment Variables
 
-1. **Create a `.env` file** (optional for Milestone 1, defaults work out of the box):
-   ```powershell
-   Copy-Item .env.example .env
-   ```
+The application uses environment variables to manage API credentials and configuration.
 
-2. **(Optional) Create and activate a virtual environment & install dependencies:**
-   ```powershell
-   python -m venv .venv
-   .\.venv\Scripts\Activate.ps1
-   pip install -r requirements.txt
-   ```
-   *(If `Flask`, `python-dotenv`, and `requests` are already installed in your Python 3.12 environment, you can run directly with `python app.py`.)*
+| Variable | Purpose |
+|---|---|
+| `GEMINI_API_KEY` | Google Gemini API authentication |
+| `GOOGLE_MAPS_BROWSER_KEY` | Browser-side Google Maps integration |
+| `GOOGLE_MAPS_SERVER_KEY` | Server-side Google Maps requests |
+| `GEMINI_MODEL` | Gemini model configuration, if configured |
+| `GEMINI_TIMEOUT_SECONDS` | Optional Gemini request timeout configuration |
 
-3. **Run the automated tests:**
-   ```powershell
-   python -m unittest discover -s tests -v
-   ```
+Use `.env.example` to check the expected configuration.
 
-4. **Start the Flask server:**
-   ```powershell
-   python app.py
-   ```
-   Then open `http://127.0.0.1:5000` in your browser.
+**Security Note:** Never commit API keys, passwords or private credentials to GitHub.
+
+---
+
+## ☁️ Deployment
+
+RideCompare is deployed using **Render**.
+
+The production application uses Waitress as its WSGI server.
+
+Start command:
+
+```bash
+waitress-serve --listen=0.0.0.0:$PORT app:app
+```
+
+Configure the required environment variables in the Render dashboard before deployment.
+
+The repository is connected to GitHub for source-code version control and deployment.
+
+---
+
+## ⚠️ Limitations
+
+RideCompare is an educational mathematical modelling and simulation project.
+
+- Fare values are estimated using configurable mathematical models.
+- They are not official or live Uber, Ola or Rapido quotations.
+- Actual provider pricing, availability and discounts are not verified.
+- Ride booking and payment functionality are not provided.
+- Driver tracking is not provided.
+- Simulated traffic, weather and demand conditions are illustrative assumptions.
+- Google Maps live functionality depends on internet access, API credentials, quotas and service availability.
+- Gemini AI functionality depends on internet access and valid API configuration.
+- Offline Demo Mode uses predefined sample routes rather than live geographical routing.
+
+---
+
+## 🔮 Future Scope
+
+Possible future research directions include:
+
+- Calibration of mathematical fare parameters using independently collected datasets.
+- Validation of simulated conditions against real-world observations.
+- Additional transportation models.
+- More advanced multi-factor optimization.
+- Expanded research and statistical analysis.
+
+These are potential future directions, not claims about currently implemented features.
+
+---
+
+## 🎯 Project Objective
+
+The primary objective of RideCompare is to demonstrate how mathematical modelling and computational thinking can be applied to a real-world transportation problem.
+
+By combining route information, fare estimation, normalization, weighted recommendations and dynamic simulation, the project demonstrates a systematic approach to multi-factor decision-making.
+
+RideCompare aims to make transportation comparison easier to understand while showcasing the practical application of mathematics, programming and technology.
+
+---
+
+## 👨‍💻 Project Information
+
+**Project Name:** RideCompare – Smart Ride Fare Comparator
+
+**Project Year:** 2026
+
+**Project Category:** Science Exhibition / Mathematical Modelling / Computational Thinking
+
+**Repository:** [RideCompare on GitHub](https://github.com/codecraftpython-dev/Ridecompare-RSBVP-project-2026)
+
+**Deployment Platform:** Render
+
+---
+
+© 2026 RideCompare. All rights reserved.
