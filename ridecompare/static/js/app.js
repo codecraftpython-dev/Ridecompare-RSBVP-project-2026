@@ -2319,6 +2319,26 @@
         setActiveMode("demo");
       });
     }
+    const heroDemoCtaBtn = document.getElementById("hero-demo-cta");
+    if (heroDemoCtaBtn) {
+      heroDemoCtaBtn.addEventListener("click", () => {
+        setActiveMode("demo");
+        const ws = document.getElementById("compare-workspace");
+        if (ws && typeof ws.scrollIntoView === "function") {
+          ws.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+      });
+    }
+    const heroCompareCta = document.getElementById("hero-compare-cta");
+    if (heroCompareCta) {
+      heroCompareCta.addEventListener("click", (event) => {
+        const ws = document.getElementById("compare-workspace");
+        if (ws && typeof ws.scrollIntoView === "function") {
+          event.preventDefault();
+          ws.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+      });
+    }
     if (demoJourneySelect && demoJourneyHint) {
       demoJourneySelect.addEventListener("change", () => {
         const match = state.demoJourneys.find((j) => j.demo_id === demoJourneySelect.value);
@@ -2924,9 +2944,9 @@
 
     if (providerAveragesChartCanvas && categories.length) {
       const providerDefs = [
-        { id: "uber", label: "Uber-inspired Model", color: "#2563eb" },
-        { id: "ola", label: "Ola-inspired Model", color: "#0d9488" },
-        { id: "rapido", label: "Rapido-inspired Model", color: "#d97706" },
+        { id: "uber", label: "Uber-inspired Model", color: "#0f294d" },
+        { id: "ola", label: "Ola-inspired Model", color: "#2563eb" },
+        { id: "rapido", label: "Rapido-inspired Model", color: "#38bdf8" },
       ];
       const categoryLabels = categories.map((cat) =>
         cat.has_data
@@ -2997,7 +3017,7 @@
     const vehicles = Array.isArray(data.vehicle_distribution) ? data.vehicle_distribution : [];
     const activeVehicles = vehicles.filter((v) => v.count > 0);
     if (vehicleDistributionChartCanvas && activeVehicles.length) {
-      const colorByVehicle = { bike: "#2563eb", auto: "#0d9488", cab: "#475569" };
+      const colorByVehicle = { bike: "#0f294d", auto: "#2563eb", cab: "#38bdf8" };
       state.charts.vehicleDistribution = new window.Chart(vehicleDistributionChartCanvas, {
         type: "doughnut",
         data: {
@@ -3049,8 +3069,8 @@
                   type: "bar",
                   label: "Saved Journeys",
                   data: trends.map((t) => t.journey_count),
-                  backgroundColor: "rgba(37, 99, 235, 0.78)",
-                  borderColor: "#2563eb",
+                  backgroundColor: "rgba(37, 99, 235, 0.82)",
+                  borderColor: "#1d4ed8",
                   borderRadius: 6,
                   maxBarThickness: 56,
                   yAxisID: "y",
@@ -3059,8 +3079,8 @@
                   type: "line",
                   label: "Avg Distance (km)",
                   data: trends.map((t) => t.average_distance_km),
-                  borderColor: "#0d9488",
-                  backgroundColor: "#0d9488",
+                  borderColor: "#0f294d",
+                  backgroundColor: "#0f294d",
                   pointRadius: 7,
                   pointHoverRadius: 9,
                   showLine: false,
@@ -3082,8 +3102,8 @@
                 {
                   label: "Avg Distance (km)",
                   data: trends.map((t) => t.average_distance_km),
-                  borderColor: "#0d9488",
-                  backgroundColor: "rgba(13, 148, 136, 0.1)",
+                  borderColor: "#0f294d",
+                  backgroundColor: "rgba(15, 41, 77, 0.1)",
                   pointRadius: 4,
                   pointHoverRadius: 6,
                   tension: 0.25,
@@ -3785,9 +3805,9 @@
 
       if (resBaselineChartCanvas && base.has_data && Array.isArray(base.by_vehicle)) {
         const providerDefs = [
-          { id: "uber", label: "Uber-inspired", color: "#2563eb" },
-          { id: "ola", label: "Ola-inspired", color: "#0d9488" },
-          { id: "rapido", label: "Rapido-inspired", color: "#d97706" },
+          { id: "uber", label: "Uber-inspired", color: "#0f294d" },
+          { id: "ola", label: "Ola-inspired", color: "#2563eb" },
+          { id: "rapido", label: "Rapido-inspired", color: "#38bdf8" },
         ];
         const vehCats = base.by_vehicle;
         researchState.charts.baseline = new window.Chart(resBaselineChartCanvas, {
@@ -3807,8 +3827,15 @@
           options: {
             responsive: true,
             maintainAspectRatio: false,
+            plugins: {
+              legend: {
+                position: "bottom",
+                labels: { boxWidth: 12, padding: 14, usePointStyle: true },
+              },
+            },
             scales: {
-              y: { beginAtZero: true },
+              x: { grid: { display: false } },
+              y: { beginAtZero: true, grid: { color: "#e2e8f0" } },
             },
           },
         });
@@ -3824,13 +3851,13 @@
               {
                 label: "Avg Baseline Dur. (min)",
                 data: conds.map((c) => (c.has_data ? c.average_baseline_duration_minutes : null)),
-                backgroundColor: "#94a3b8",
+                backgroundColor: "#93c5fd",
                 borderRadius: 6,
               },
               {
                 label: "Avg Simulated Dur. (min)",
                 data: conds.map((c) => (c.has_data ? c.average_simulated_duration_minutes : null)),
-                backgroundColor: "#0d9488",
+                backgroundColor: "#0f294d",
                 borderRadius: 6,
               },
             ],
@@ -3838,8 +3865,15 @@
           options: {
             responsive: true,
             maintainAspectRatio: false,
+            plugins: {
+              legend: {
+                position: "bottom",
+                labels: { boxWidth: 12, padding: 14, usePointStyle: true },
+              },
+            },
             scales: {
-              y: { beginAtZero: true },
+              x: { grid: { display: false } },
+              y: { beginAtZero: true, grid: { color: "#e2e8f0" } },
             },
           },
         });

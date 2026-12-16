@@ -31,7 +31,102 @@
 {% endif %}
 {% endblock %}
 
+{% block page_hero %}
+<section class="saas-hero" aria-labelledby="hero-heading">
+  <div class="saas-hero-inner">
+    <div class="hero-copy">
+      <div class="hero-eyebrow-row">
+        <span class="hero-eyebrow">Mathematical Mobility Intelligence</span>
+        <span class="hero-version-chip">KVS / RSBVP Exhibition &middot; v{{ app_version }}</span>
+      </div>
+      <h1 id="hero-heading" class="hero-title">
+        Compare Ride Fares with Transparent Road-Route Economics
+      </h1>
+      <p class="hero-lead">
+        Evaluate Uber-inspired, Ola-inspired, and Rapido-inspired pricing models across Bike, Auto, and Cab categories using real road geometry, multi-factor ranking, and dynamic traffic &amp; weather simulation.
+      </p>
+      <div class="hero-cta-row">
+        <a id="hero-compare-cta" href="#compare-workspace" class="hero-cta-primary">
+          <span>Compare Rides</span>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="5" y1="12" x2="19" y2="12"></line>
+            <polyline points="12 5 19 12 12 19"></polyline>
+          </svg>
+        </a>
+        {% if demo_mode_available %}
+        <button id="hero-demo-cta" type="button" class="hero-cta-secondary">
+          Try Offline Demo Mode
+        </button>
+        {% endif %}
+        <a href="{{ url_for('web.research') }}" class="hero-cta-ghost">
+          Open Research Lab
+        </a>
+      </div>
+    </div>
+
+    <div class="hero-spec-card" aria-label="Platform capabilities overview">
+      <div class="hero-spec-header">
+        <span class="hero-spec-title">Platform Architecture</span>
+        <span class="badge badge-info">Model Estimates</span>
+      </div>
+      <div class="hero-spec-grid">
+        <div class="hero-spec-item">
+          <span class="hero-spec-value">9 Fare Models</span>
+          <span class="hero-spec-label">3 provider models (Uber/Ola/Rapido-inspired) &times; 3 vehicles (Bike, Auto, Cab)</span>
+        </div>
+        <div class="hero-spec-item">
+          <span class="hero-spec-value">40 m / 90% Filter</span>
+          <span class="hero-spec-label">Deduplicates routes within 40 m path tolerance &ge; 90% overlap</span>
+        </div>
+        <div class="hero-spec-item">
+          <span class="hero-spec-value">62.5% / 37.5%</span>
+          <span class="hero-spec-label">Active Best Overall weights: Price vs. Travel Time (availability excluded)</span>
+        </div>
+        <div class="hero-spec-item">
+          <span class="hero-spec-value">5 Demo Routes</span>
+          <span class="hero-spec-label">Curated Offline Exhibition sample Indian corridors (zero API calls)</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}
+
 {% block content %}
+<!-- Feature Highlights Strip -->
+<section class="feature-strip" aria-label="Core platform capabilities">
+  <article class="feature-mini-card">
+    <span class="feature-icon-chip" aria-hidden="true">₹</span>
+    <div>
+      <h2 class="feature-mini-title">Smart Fare Comparison</h2>
+      <p class="feature-mini-desc">Decimal-precision base, distance, time, minimum-fare &amp; demand breakdowns across 9 combinations.</p>
+    </div>
+  </article>
+  <article class="feature-mini-card">
+    <span class="feature-icon-chip" aria-hidden="true">⇄</span>
+    <div>
+      <h2 class="feature-mini-title">Route Intelligence</h2>
+      <p class="feature-mini-desc">Google Routes API geometry deduplicated into genuinely distinct primary &amp; alternative corridors.</p>
+    </div>
+  </article>
+  <article class="feature-mini-card">
+    <span class="feature-icon-chip" aria-hidden="true">★</span>
+    <div>
+      <h2 class="feature-mini-title">Multi-Factor Ranking</h2>
+      <p class="feature-mini-desc">Transparent Cheapest Ride, Fastest Route &amp; Best Overall scoring with availability disclosure.</p>
+    </div>
+  </article>
+  <article class="feature-mini-card">
+    <span class="feature-icon-chip" aria-hidden="true">⚡</span>
+    <div>
+      <h2 class="feature-mini-title">Dynamic Scenario Simulator</h2>
+      <p class="feature-mini-desc">Quantify illustrative Normal/Moderate/Heavy traffic, Clear/Rainy weather &amp; 1.0x–2.0x demand shifts.</p>
+    </div>
+  </article>
+</section>
+
+<!-- Interactive Comparison Workspace -->
+<section id="compare-workspace" class="compare-workspace" aria-label="Interactive Ride Comparison Workspace">
 <div class="compare-layout">
   <!-- Left Column: Trip Input & Simulator Controls -->
   <section class="panel trip-panel" aria-labelledby="trip-planner-heading">
@@ -521,4 +616,64 @@
     </section>
   </div>
 </div>
+</section>
+
+<!-- How It Works (3-Step Workflow) & Research Model Introduction -->
+<section class="homepage-info-grid" aria-label="Workflow and Research Overview">
+  <article class="panel workflow-panel">
+    <div class="panel-header">
+      <div>
+        <h2 class="panel-title">How RideCompare Works</h2>
+        <p class="panel-subtitle">End-to-end transparent modelling in three verified steps.</p>
+      </div>
+      <span class="badge badge-info">3-Step Workflow</span>
+    </div>
+    <div class="how-it-works-steps">
+      <div class="workflow-step">
+        <span class="step-num">01</span>
+        <div>
+          <h3 class="step-title">Select Pickup &amp; Destination</h3>
+          <p class="step-desc">Choose validated Indian locations via Google Places Autocomplete or switch explicitly to curated Offline Demo Mode corridors.</p>
+        </div>
+      </div>
+      <div class="workflow-step">
+        <span class="step-num">02</span>
+        <div>
+          <h3 class="step-title">Analyze Distinct Road Routes</h3>
+          <p class="step-desc">Geographic feasibility checks and bidirectional polyline similarity filtering isolate genuinely distinct corridors with real km &amp; travel durations.</p>
+        </div>
+      </div>
+      <div class="workflow-step">
+        <span class="step-num">03</span>
+        <div>
+          <h3 class="step-title">Compare, Rank, Simulate &amp; Save</h3>
+          <p class="step-desc">Inspect all 9 provider-vehicle estimates, Cheapest/Fastest/Best Overall recommendations, Dynamic Simulator deltas, and persist valid live runs to SQLite.</p>
+        </div>
+      </div>
+    </div>
+  </article>
+
+  <article class="panel research-intro-panel">
+    <div class="panel-header">
+      <div>
+        <h2 class="panel-title">Research &amp; Mathematical Modelling</h2>
+        <p class="panel-subtitle">Auditable pricing equations and reproducible exhibition experiments.</p>
+      </div>
+      <span class="badge badge-accent">Open Science</span>
+    </div>
+    <p class="research-intro-copy">
+      Every fare displayed by RideCompare is calculated server-side using centralized <code>Decimal</code> tariff coefficients rather than live commercial provider scraping:
+    </p>
+    <div class="formula-box">
+      <code>Final Fare = max(Min Fare, Base + Distance&times;Rate_km + Time&times;Rate_min) &times; Demand + Fixed</code>
+    </div>
+    <p class="research-intro-copy">
+      Multi-factor Best Overall scoring normalizes Price (<code>62.5%</code> active weight) and Travel Time (<code>37.5%</code> active weight), explicitly excluding unverified driver availability. Visit the Research Lab to run reproducible multi-journey batches and export Excel-ready CSV datasets.
+    </p>
+    <div class="research-intro-actions">
+      <a href="{{ url_for('web.research') }}" class="btn-outline-animated btn-sm">Open Research Lab</a>
+      <a href="{{ url_for('web.about') }}" class="btn-outline-animated btn-sm">Read Full Methodology</a>
+    </div>
+  </article>
+</section>
 {% endblock %}

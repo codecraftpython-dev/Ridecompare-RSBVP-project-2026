@@ -2,11 +2,11 @@
 
 {% block content %}
 <div class="history-layout">
-  <section class="panel" aria-labelledby="history-page-heading">
+  <section class="panel panel-accent-navy" aria-labelledby="history-page-heading">
     <div class="panel-header">
       <div>
-        <h2 id="history-page-heading" class="panel-title">Journey History</h2>
-        <p class="panel-subtitle">Saved SQLite comparisons, provider model estimates, recommendations, and associated scenarios.</p>
+        <h2 id="history-page-heading" class="panel-title">Saved Journey Records</h2>
+        <p class="panel-subtitle">Completed SQLite comparisons, baseline provider estimates, recommendations, and associated simulation scenarios.</p>
       </div>
       <div class="comparison-header-actions">
         <span id="history-count-badge" class="badge badge-info">0 Saved</span>
@@ -14,9 +14,9 @@
       </div>
     </div>
 
-    <div class="history-toolbar">
+    <div class="history-toolbar history-toolbar-card">
       <div class="history-search-wrap">
-        <label for="history-search-input" class="sr-only">Search saved journeys</label>
+        <label for="history-search-input" class="field-label">Search Saved Journeys</label>
         <input
           id="history-search-input"
           type="search"
@@ -25,7 +25,7 @@
         >
       </div>
       <div class="history-filter-wrap">
-        <label for="history-vehicle-filter" class="sr-only">Filter by vehicle category</label>
+        <label for="history-vehicle-filter" class="field-label">Vehicle Filter</label>
         <select id="history-vehicle-filter" class="text-input sim-select">
           <option value="">All Vehicles</option>
           {% for vehicle in vehicles %}
@@ -51,7 +51,7 @@
     <div id="history-list" class="history-list"></div>
   </section>
 
-  <section id="history-detail-panel" class="panel" aria-labelledby="history-detail-heading" hidden>
+  <section id="history-detail-panel" class="panel panel-accent-blue" aria-labelledby="history-detail-heading" hidden>
     <div class="panel-header">
       <div>
         <h2 id="history-detail-heading" class="panel-title">Saved Journey Details</h2>

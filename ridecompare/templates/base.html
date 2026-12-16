@@ -4,20 +4,22 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{{ page_title }} | {{ app_name }} – Smart Ride Fare Comparator</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css', v=app_version) }}">
   {% block head_extra %}{% endblock %}
 </head>
 <body>
+  <a href="#main-content" class="skip-link">Skip to main content</a>
+
   <div class="app-shell">
-    <!-- Mobile Backdrop -->
+    <!-- Mobile Drawer Backdrop -->
     <div id="sidebar-backdrop" class="sidebar-backdrop" aria-hidden="true"></div>
 
-    <!-- Navigation Sidebar -->
-    <aside id="app-sidebar" class="sidebar" aria-label="Primary Navigation">
-      <div class="sidebar-brand">
+    <!-- Mobile Navigation Drawer (hidden on desktop; preserves #app-sidebar contract) -->
+    <aside id="app-sidebar" class="mobile-drawer" aria-label="Mobile Navigation">
+      <div class="drawer-header">
         <a href="{{ url_for('web.home') }}" class="brand-link">
           <span class="brand-mark" aria-hidden="true">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="6" cy="18" r="3"></circle>
               <circle cx="18" cy="6" r="3"></circle>
               <path d="M6 15V9a3 3 0 0 1 3-3h6"></path>
@@ -25,78 +27,51 @@
           </span>
           <span class="brand-text">
             <strong>{{ app_name }}</strong>
-            <small>Mobility Research</small>
+            <small>Mobility Intelligence</small>
           </span>
         </a>
-        <button id="sidebar-close-btn" class="icon-btn mobile-only" type="button" aria-label="Close navigation menu">
+        <button id="sidebar-close-btn" class="icon-btn" type="button" aria-label="Close navigation menu">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
             <path d="M18 6L6 18M6 6l12 12"></path>
           </svg>
         </button>
       </div>
 
-      <nav class="sidebar-nav">
+      <nav class="drawer-nav" aria-label="Mobile Workspace Links">
         <span class="nav-section-label">Workspace</span>
         <a href="{{ url_for('web.home') }}" class="nav-item {% if active_page == 'compare' %}active{% endif %}">
-          <svg class="nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"></polygon>
-            <line x1="9" y1="3" x2="9" y2="18"></line>
-            <line x1="15" y1="6" x2="15" y2="21"></line>
-          </svg>
           <span>Compare Rides</span>
         </a>
-
         <a href="{{ url_for('web.analytics') }}" class="nav-item {% if active_page == 'analytics' %}active{% endif %}">
-          <svg class="nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <line x1="18" y1="20" x2="18" y2="10"></line>
-            <line x1="12" y1="20" x2="12" y2="4"></line>
-            <line x1="6" y1="20" x2="6" y2="14"></line>
-          </svg>
           <span>Analytics Dashboard</span>
         </a>
-
         <a href="{{ url_for('web.history') }}" class="nav-item {% if active_page == 'history' %}active{% endif %}">
-          <svg class="nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="12" cy="12" r="10"></circle>
-            <polyline points="12 6 12 12 16 14"></polyline>
-          </svg>
           <span>Journey History</span>
         </a>
-
         <a href="{{ url_for('web.research') }}" class="nav-item {% if active_page == 'research' %}active{% endif %}">
-          <svg class="nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M9 3h6v4l4 9a2 2 0 0 1-1.8 2.8H6.8A2 2 0 0 1 5 16l4-9V3z"></path>
-            <line x1="8" y1="3" x2="16" y2="3"></line>
-          </svg>
           <span>Research Lab</span>
         </a>
-
         <span class="nav-section-label">Documentation</span>
         <a href="{{ url_for('web.about') }}" class="nav-item {% if active_page == 'about' %}active{% endif %}">
-          <svg class="nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="12" cy="12" r="10"></circle>
-            <line x1="12" y1="16" x2="12" y2="12"></line>
-            <line x1="12" y1="8" x2="12.01" y2="8"></line>
-          </svg>
           <span>About RideCompare</span>
         </a>
       </nav>
 
-      <div class="sidebar-footer">
+      <div class="drawer-footer">
         <div class="milestone-card">
           <div class="milestone-header">
             <span class="badge badge-info">Milestone {{ current_milestone }} / 10</span>
             <span class="version-tag">v{{ app_version }}</span>
           </div>
-          <p class="milestone-desc">{% if map_provider == 'google' %}All 10 milestones active: Google Maps Platform, fare engine, recommendations, simulator, SQLite history/analytics, Research Lab CSV export &amp; Offline Exhibition Demo Mode.{% else %}All 10 milestones active: Road routing, fare engine, recommendations, simulator, SQLite history/analytics, Research Lab CSV export &amp; Offline Exhibition Demo Mode.{% endif %}</p>
+          <p class="milestone-desc">{% if map_provider == 'google' %}Google Maps Platform, fare engine, recommendations, simulator, SQLite history/analytics, Research Lab CSV export &amp; Offline Exhibition Demo Mode active.{% else %}Road routing, fare engine, recommendations, simulator, SQLite history/analytics, Research Lab CSV export &amp; Offline Exhibition Demo Mode active.{% endif %}</p>
         </div>
       </div>
     </aside>
 
-    <!-- Main Workspace -->
-    <div class="main-wrapper">
-      <header class="topbar">
-        <div class="topbar-left">
+    <!-- Primary Sticky Horizontal SaaS Navbar -->
+    <header class="saas-navbar" role="banner">
+      <div class="saas-navbar-inner">
+        <div class="navbar-brand-wrap">
           <button id="sidebar-open-btn" class="icon-btn mobile-only" type="button" aria-label="Open navigation menu" aria-controls="app-sidebar" aria-expanded="false">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
               <line x1="3" y1="6" x2="21" y2="6"></line>
@@ -104,47 +79,130 @@
               <line x1="3" y1="18" x2="21" y2="18"></line>
             </svg>
           </button>
-          <div>
-            <h1 class="page-title">{{ page_title }}</h1>
-            <p class="page-subtitle">Smart Ride Fare Comparator &middot; KVS / RSBVP Exhibition Project</p>
-          </div>
+          <a href="{{ url_for('web.home') }}" class="brand-link">
+            <span class="brand-mark" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="6" cy="18" r="3"></circle>
+                <circle cx="18" cy="6" r="3"></circle>
+                <path d="M6 15V9a3 3 0 0 1 3-3h6"></path>
+              </svg>
+            </span>
+            <span class="brand-text">
+              <strong>{{ app_name }}</strong>
+              <small>Smart Fare Comparator</small>
+            </span>
+          </a>
         </div>
 
-        <div class="topbar-right">
+        <nav class="desktop-nav" aria-label="Primary Navigation">
+          <a href="{{ url_for('web.home') }}" class="top-nav-link {% if active_page == 'compare' %}active{% endif %}">Compare Rides</a>
+          <a href="{{ url_for('web.analytics') }}" class="top-nav-link {% if active_page == 'analytics' %}active{% endif %}">Analytics</a>
+          <a href="{{ url_for('web.history') }}" class="top-nav-link {% if active_page == 'history' %}active{% endif %}">History</a>
+          <a href="{{ url_for('web.research') }}" class="top-nav-link {% if active_page == 'research' %}active{% endif %}">Research Lab</a>
+          <a href="{{ url_for('web.about') }}" class="top-nav-link {% if active_page == 'about' %}active{% endif %}">About</a>
+        </nav>
+
+        <div class="navbar-actions">
           <button id="health-check-btn" class="status-pill" type="button" title="Verify Flask API health status">
             <span id="health-dot" class="status-dot status-checking" aria-hidden="true"></span>
             <span id="health-label">Checking API...</span>
           </button>
+          {% if active_page != 'compare' %}
+          <a href="{{ url_for('web.home') }}#compare-workspace" class="nav-cta-btn">Compare Rides</a>
+          {% endif %}
         </div>
-      </header>
+      </div>
+    </header>
 
+    <!-- Main Workspace Wrapper -->
+    <div class="main-wrapper">
       <!-- Global Data Policy Notice -->
-      <div class="policy-banner" role="note">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <circle cx="12" cy="12" r="10"></circle>
-          <line x1="12" y1="16" x2="12" y2="12"></line>
-          <line x1="12" y1="8" x2="12.01" y2="8"></line>
-        </svg>
-        <span>
-          <strong>Estimation Policy:</strong> Displayed provider prices are simulated mathematical estimates generated by RideCompare's configurable fare models, not live quotations from Uber, Ola, or Rapido.
-        </span>
+      <div class="policy-strip">
+        <div class="policy-banner" role="note">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10"></circle>
+            <line x1="12" y1="16" x2="12" y2="12"></line>
+            <line x1="12" y1="8" x2="12.01" y2="8"></line>
+          </svg>
+          <span>
+            <strong>Estimation Policy:</strong> Displayed provider prices are transparent mathematical estimates generated by RideCompare's configurable fare models, not live commercial quotations from Uber, Ola, or Rapido.
+          </span>
+        </div>
       </div>
 
       <!-- Explicit Offline Exhibition Demo Mode Indicator -->
       <div id="demo-mode-global-banner" class="demo-banner" role="status" aria-live="polite" {% if not demo_mode_default_active %}hidden{% endif %}>
         <span class="badge badge-warning">DEMO MODE ACTIVE</span>
         <span>
-          <strong>Offline Exhibition Sample Data:</strong> Using curated static Indian corridors for demonstration (not live Google Maps routing or real provider quotes). Demo runs are isolated from Journey History, Analytics &amp; Research Lab.
+          <strong>Offline Exhibition Sample Data:</strong> Using curated static Indian corridors for demonstration (not live Google Maps routing or real provider quotes). Demo runs are strictly isolated from Journey History, Analytics &amp; Research Lab.
         </span>
       </div>
 
-      <main class="main-content">
+      {% block page_hero %}
+      <section class="page-intro-header">
+        <div class="page-intro-inner">
+          <div>
+            <span class="page-eyebrow">{{ app_name }} &middot; KVS / RSBVP Exhibition Project</span>
+            <h1 class="page-title">{{ page_title }}</h1>
+            <p class="page-subtitle">Transparent road-route fare modelling, multi-factor ranking, and reproducible research analysis.</p>
+          </div>
+          <div class="page-intro-meta">
+            <span class="badge badge-info">Milestone {{ current_milestone }} / 10</span>
+            <span class="badge badge-neutral">v{{ app_version }}</span>
+          </div>
+        </div>
+      </section>
+      {% endblock %}
+
+      <main id="main-content" class="main-content">
         {% block content %}{% endblock %}
       </main>
 
-      <footer class="app-footer">
-        <span>RideCompare &middot; Open-Source Mobility Modelling Architecture</span>
-        <span>Python 3.12 &bull; Flask &bull; SQLite &bull; {% if map_provider == 'google' %}Google Maps Platform{% else %}Leaflet{% endif %} &bull; Chart.js</span>
+      <!-- Multi-Column SaaS Footer -->
+      <footer class="saas-footer" role="contentinfo">
+        <div class="saas-footer-inner">
+          <div class="footer-col footer-brand-col">
+            <div class="brand-link">
+              <span class="brand-mark brand-mark-sm" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="6" cy="18" r="3"></circle>
+                  <circle cx="18" cy="6" r="3"></circle>
+                  <path d="M6 15V9a3 3 0 0 1 3-3h6"></path>
+                </svg>
+              </span>
+              <span class="brand-text">
+                <strong>{{ app_name }}</strong>
+                <small>Smart Ride Fare Comparator</small>
+              </span>
+            </div>
+            <p class="footer-desc">
+              Open-source mobility cost modelling workspace built for KVS / RSBVP scientific evaluation of multi-route transport economics.
+            </p>
+            <div class="footer-badges">
+              <span class="badge badge-info">v{{ app_version }}</span>
+              <span class="badge badge-neutral">Python 3.12 &middot; Flask &middot; SQLite</span>
+              <span class="badge badge-neutral">{% if map_provider == 'google' %}Google Maps{% else %}Leaflet{% endif %} &middot; Chart.js</span>
+            </div>
+          </div>
+
+          <div class="footer-col">
+            <h3 class="footer-heading">Platform</h3>
+            <ul class="footer-links">
+              <li><a href="{{ url_for('web.home') }}">Compare Rides</a></li>
+              <li><a href="{{ url_for('web.analytics') }}">Analytics Dashboard</a></li>
+              <li><a href="{{ url_for('web.history') }}">Journey History</a></li>
+              <li><a href="{{ url_for('web.research') }}">Research Lab &amp; CSV Export</a></li>
+              <li><a href="{{ url_for('web.about') }}">Methodology &amp; About</a></li>
+            </ul>
+          </div>
+
+          <div class="footer-col">
+            <h3 class="footer-heading">Scientific Integrity</h3>
+            <p class="footer-note">
+              Uber-inspired, Ola-inspired, and Rapido-inspired estimates use configurable tariff formulas in INR. Simulated traffic/weather delays represent mathematical assumptions and never claim live fleet availability or official provider tariffs.
+            </p>
+          </div>
+        </div>
       </footer>
     </div>
   </div>

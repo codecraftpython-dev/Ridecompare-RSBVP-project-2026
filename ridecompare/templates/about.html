@@ -1,59 +1,90 @@
 {% extends "base.html" %}
 
 {% block content %}
-<div class="about-grid">
-  <section class="panel">
+<div class="about-saas-stack">
+  <section class="panel panel-accent-navy">
     <div class="panel-header">
       <div>
-        <h2 class="panel-title">About RideCompare</h2>
-        <p class="panel-subtitle">KVS / RSBVP Science Exhibition Software &amp; Mathematical Modelling Project</p>
+        <h2 class="panel-title">Platform Architecture &amp; Objectives</h2>
+        <p class="panel-subtitle">KVS / RSBVP Science Exhibition Software &amp; Mathematical Mobility Modelling Project</p>
       </div>
       <span class="badge badge-accent">Academic &amp; Open Research</span>
     </div>
 
-    <div class="prose-block">
-      <h3>1. Project Objectives</h3>
-      <p>RideCompare helps daily commuters compare estimated urban transport costs across three ride-hailing models (Uber, Ola, and Rapido) and three vehicle categories (Bike, Auto, and Cab) using actual geographical road distances and transparent mathematical pricing equations.</p>
-
-      <h3>2. Mathematical Methodology</h3>
-      <p>For route distance <code>D</code> (km) and estimated travel duration <code>T</code> (minutes), each provider-vehicle model computes:</p>
-      <div class="formula-box">
-        <code>Preliminary Fare = B + (D &times; R) + (T &times; Q) + X</code><br>
-        <code>Final Estimated Fare = max(F_min, Preliminary Fare &times; M)</code>
-      </div>
-      <p>Where <code>B</code> is base fare, <code>R</code> is per-km rate, <code>Q</code> is per-minute rate, <code>X</code> represents additional charges, <code>F_min</code> is minimum fare, and <code>M</code> is the simulated demand multiplier.</p>
-
-      <h3>3. Intelligent Recommendation Scoring</h3>
-      <p>Best Overall recommendations use a normalized weighted score (lower is better):</p>
-      <div class="formula-box">
-        <code>Score = 0.50P + 0.30T + 0.20C</code>
-      </div>
-      <p>Combining normalized price (<code>P</code>), normalized duration (<code>T</code>), and convenience/availability penalty (<code>C</code>).</p>
+    <div class="about-pillars-grid">
+      <article class="about-pillar-card">
+        <span class="badge badge-info">01 · Road Routing</span>
+        <h3>Real Geographical Geometry</h3>
+        <p>Integrates Google Places API (New) and Routes API with bidirectional 40 m / 90% overlap deduplication so compared corridors reflect genuine road alternatives rather than straight-line distance approximations.</p>
+      </article>
+      <article class="about-pillar-card">
+        <span class="badge badge-info">02 · Pricing Engine</span>
+        <h3>Transparent Fare Equations</h3>
+        <p>Evaluates nine deterministic Uber-inspired, Ola-inspired, and Rapido-inspired models across Bike, Auto, and Cab categories in INR using centralized <code>Decimal</code> currency precision.</p>
+      </article>
+      <article class="about-pillar-card">
+        <span class="badge badge-info">03 · Offline Exhibition Demo</span>
+        <h3>Zero-Quota Sample Corridors</h3>
+        <p>Provides explicit user-triggered Offline Demo Mode across five curated Indian corridors (Delhi CP &rarr; Noida Sector 18, Delhi &rarr; Agra, Delhi &rarr; Jaipur, Mumbai &rarr; Pune, Lucknow &rarr; Kanpur) isolated from live SQLite records.</p>
+      </article>
     </div>
   </section>
 
-  <section class="panel">
-    <div class="panel-header">
-      <div>
-        <h2 class="panel-title">Data Policy, Limitations &amp; Social Utility</h2>
-        <p class="panel-subtitle">Scientific transparency and ethical engineering principles</p>
+  <div class="about-grid">
+    <section class="panel panel-accent-blue">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">Mathematical Fare &amp; Ranking Model</h2>
+          <p class="panel-subtitle">Auditable server-side equations</p>
+        </div>
+        <span class="badge badge-neutral">Decimal Precision</span>
       </div>
-    </div>
 
-    <div class="prose-block">
-      <h3>4. Data Sources</h3>
-      <ul>
-        <li><strong>Geographical Mapping:</strong> Google Maps Platform (JavaScript API, Places API New, Routes API) with explicit Offline Exhibition Demo Mode sample route view when internet access is unavailable.</li>
-        <li><strong>Road Routing &amp; Geocoding:</strong> Compliant server-side geocoding and road-routing APIs (never fabricating live routes if external APIs are unavailable).</li>
-        <li><strong>Pricing Parameters:</strong> Configurable illustrative tariff models stored on the backend, clearly distinguished from live commercial quotes.</li>
-      </ul>
+      <div class="prose-block">
+        <h3>1. Component Fare Calculation</h3>
+        <p>For route distance <code>D</code> (km), baseline or simulated duration <code>T</code> (minutes), and configurable demand multiplier <code>M</code> in <code>[1.0, 2.0]</code>:</p>
+        <div class="formula-box">
+          <code>Raw Fare = Base + (D &times; Rate_km) + (T &times; Rate_min)</code><br>
+          <code>Fare Before Demand = max(Minimum Fare, Raw Fare)</code><br>
+          <code>Final Estimated Fare = (Fare Before Demand &times; M) + Fixed Charges</code>
+        </div>
 
-      <h3>5. Fare Estimation Limitations</h3>
-      <p>RideCompare does not scrape private mobile applications or claim real-time ride availability. Actual commercial fares vary dynamically with hyperlocal fleet supply, tolls, promotions, and platform policies.</p>
+        <h3>2. Multi-Factor Best Overall Score</h3>
+        <p>Normalized candidate scoring (lower score is better) combines min-max normalized price <code>P</code> and travel duration <code>T</code>:</p>
+        <div class="formula-box">
+          <code>Full Specification: Score = 0.50P + 0.30T + 0.20C</code><br>
+          <code>Active Score (C unavailable): (0.50P + 0.30T) / 0.80 &rarr; 62.5% Price &middot; 37.5% Time</code>
+        </div>
+        <p>Because verified live operator availability (<code>C</code>) is unavailable, <code>C</code> is excluded rather than fabricated and active weights renormalize cleanly over <code>0.80</code>.</p>
+      </div>
+    </section>
 
-      <h3>6. Research Purpose &amp; Social Utility</h3>
-      <p>By quantifying how distance, traffic congestion, vehicle choice, and surge multipliers affect commuter expenses, RideCompare promotes transparent financial literacy, sustainable mode choice (e.g., two-wheeler/auto vs cab), and reproducible computational modelling.</p>
-    </div>
-  </section>
+    <section class="panel panel-accent-navy">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">Data Policy, Feasibility &amp; Limitations</h2>
+          <p class="panel-subtitle">Scientific transparency and ethical engineering</p>
+        </div>
+        <span class="badge badge-warning">No Live Provider Scraping</span>
+      </div>
+
+      <div class="prose-block">
+        <h3>3. Vehicle &amp; Geographic Boundaries</h3>
+        <ul>
+          <li><strong>Domestic Coverage:</strong> Cross-border international routes are rejected; road comparison requires valid domestic origin and destination coordinates.</li>
+          <li><strong>Category Bounds:</strong> Model rules permit <strong>Bike</strong> up to <code>50 km / 3 hr</code>, <strong>Auto</strong> up to <code>75 km / 4 hr</code>, and <strong>Cab</strong> across all valid domestic city and intercity road corridors.</li>
+        </ul>
+
+        <h3>4. Data Sources &amp; Persistence Isolation</h3>
+        <ul>
+          <li><strong>Live Mode:</strong> Google Maps Platform (Places API New, Routes API, Maps JS API) with Leaflet/OSM fallback when configured.</li>
+          <li><strong>Offline Analytics &amp; Research Lab:</strong> Powered by local SQLite persistence (<code>journeys</code>, <code>research_experiments</code>), locally hosted Chart.js, and UTF-8 BOM CSV export with formula-injection neutralization.</li>
+        </ul>
+
+        <h3>5. Estimation &amp; Simulation Limitations</h3>
+        <p>RideCompare never scrapes Uber, Ola, or Rapido applications, never fabricates live routes during outages, and does not claim real-time driver availability, tolls, dynamic surge feeds, or official market tariffs.</p>
+      </div>
+    </section>
+  </div>
 </div>
 {% endblock %}
