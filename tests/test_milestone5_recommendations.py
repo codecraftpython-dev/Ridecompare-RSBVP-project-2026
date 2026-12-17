@@ -48,7 +48,7 @@ class RecommendationServiceUnitTestCase(unittest.TestCase):
             {"route_index": 0, "route_name": "Connaught Cir", "distance_km": 10.0, "duration_minutes": 25.0},
             {"route_index": 1, "route_name": "Outer Ring Rd", "distance_km": 12.0, "duration_minutes": 20.0},
         ]
-        res = self.service.recommend(routes=routes, vehicle="cab", demand_multiplier=1.0)
+        res = self.service.recommend(routes=routes, vehicle="cab")
 
         self.assertEqual(res["selected_vehicle"], "cab")
         self.assertEqual(res["routes_evaluated"], 2)
@@ -192,14 +192,12 @@ class RecommendationServiceUnitTestCase(unittest.TestCase):
                 with self.assertRaises(RecommendationValidationError):
                     self.service.recommend(routes=bad_routes, vehicle="bike")
 
-    def test_14_demand_multiplier_applied_consistently(self) -> None:
+    def test_14_recommendation_uses_fare_service_consistently(self) -> None:
         routes = [{"distance_km": 10.0, "duration_minutes": 25.0, "route_name": "Main Rd"}]
-        r_base = self.service.recommend(routes=routes, vehicle="bike", demand_multiplier=1.0)
-        r_surge = self.service.recommend(routes=routes, vehicle="bike", demand_multiplier=1.5)
+        r_base = self.service.recommend(routes=routes, vehicle="bike")
 
         self.assertEqual(r_base["cheapest"]["estimated_fare"], 80.0)   # Rapido Bike: 10 + 50 + 20 = 80.0
-        self.assertEqual(r_surge["demand_multiplier"], 1.5)
-        self.assertEqual(r_surge["cheapest"]["estimated_fare"], 120.0)  # 80 * 1.5 = 120.0
+        self.assertNotIn("demand_multiplier", r_base)
 
 
 class RecommendationApiAndFrontendTestCase(unittest.TestCase):
@@ -218,14 +216,13 @@ class RecommendationApiAndFrontendTestCase(unittest.TestCase):
                     {"route_index": 1, "route_name": "NH 44", "distance_km": 12.0, "duration_minutes": 20.0},
                 ],
                 "vehicle": "cab",
-                "demand_multiplier": 1.2,
             },
         )
         self.assertEqual(resp.status_code, 200)
         data = resp.get_json()
         self.assertEqual(data["status"], "success")
         self.assertEqual(data["selected_vehicle"], "cab")
-        self.assertEqual(data["demand_multiplier"], 1.2)
+        self.assertNotIn("demand_multiplier", data)
         self.assertEqual(data["candidates_count"], 6)
         self.assertIn("cheapest", data)
         self.assertIn("fastest", data)
@@ -246,7 +243,6 @@ class RecommendationApiAndFrontendTestCase(unittest.TestCase):
             {},
             {"routes": [], "vehicle": "bike"},
             {"routes": [{"distance_km": 5, "duration_minutes": 10}], "vehicle": "plane"},
-            {"routes": [{"distance_km": 5, "duration_minutes": 10}], "vehicle": "bike", "demand_multiplier": 2.5},
         ):
             bad_resp = self.client.post("/api/recommend", json=bad_body)
             self.assertEqual(bad_resp.status_code, 400)
@@ -309,9 +305,9 @@ class RecommendationApiAndFrontendTestCase(unittest.TestCase):
             {"route_index": 0, "route_name": "Connaught Cir", "distance_km": 10.0, "duration_minutes": 25.0},
             {"route_index": 1, "route_name": "Outer Ring Rd", "distance_km": 12.0, "duration_minutes": 20.0},
         ]
-        rec_cab_1x = {"status": "success", **rec_svc.recommend(routes_data, "cab", 1.0)}
-        rec_bike_15x = {"status": "success", **rec_svc.recommend(routes_data, "bike", 1.5)}
-        cmp_payload = {"status": "success", **fare_svc.calculate_all_combinations(10.0, 25.0, 1.0, "cab")}
+        rec_cab = {"status": "success", **rec_svc.recommend(routes_data, "cab")}
+        rec_bike = {"status": "success", **rec_svc.recommend(routes_data, "bike")}
+        cmp_payload = {"status": "success", **fare_svc.calculate_all_combinations(10.0, 25.0, "cab")}
 
         app_js_path = Path(__file__).resolve().parent.parent / "ridecompare" / "static" / "js" / "app.js"
         harness = f"""
@@ -370,7 +366,6 @@ const elements = {{}};
   'pickup-input','destination-input','pickup-suggestions','destination-suggestions',
   'pickup-spinner','destination-spinner','pickup-status','destination-status',
   'swap-locations-btn','compare-submit-btn','compare-submit-label','form-feedback',
-  'demand-multiplier-range','demand-multiplier-input','demand-multiplier-badge',
   'route-distance-value','route-duration-value','route-alternatives-bar',
   'route-alternatives-list','fare-feedback','fare-results-subtitle','provider-cards-grid',
   'all-combinations-section','all-combinations-tbody','combinations-meta',
@@ -379,13 +374,11 @@ const elements = {{}};
   'rec-best-card','rec-best-badge','rec-best-title','rec-best-meta','rec-best-reason',
   'map-empty-overlay','map-loading-overlay','map-error-overlay','map-error-text','route-map'
 ].forEach(id => {{ elements[id] = makeEl(id); }});
-elements['demand-multiplier-range'].value = '1.0';
-elements['demand-multiplier-input'].value = '1.0';
 elements['provider-cards-grid'].querySelector = () => null;
 
 const recCalls = [];
-const recCab1x = {json.dumps(rec_cab_1x)};
-const recBike15x = {json.dumps(rec_bike_15x)};
+const recCab = {json.dumps(rec_cab)};
+const recBike = {json.dumps(rec_bike)};
 const cmpPayload = {json.dumps(cmp_payload)};
 
 const sandbox = {{
@@ -442,7 +435,7 @@ const sandbox = {{
     if (url === '/api/recommend') {{
       const body = JSON.parse(opts.body);
       recCalls.push(body);
-      return {{ ok: true, status: 200, json: async () => (body.vehicle === 'bike' ? recBike15x : recCab1x) }};
+      return {{ ok: true, status: 200, json: async () => (body.vehicle === 'bike' ? recBike : recCab) }};
     }}
     throw new Error('Unexpected fetch: ' + url);
   }},
@@ -470,11 +463,10 @@ vm.runInNewContext(fs.readFileSync({json.dumps(str(app_js_path))}, 'utf8'), sand
   if (!elements['rec-best-title'].textContent.includes('Rapido · Cab — ₹214.00')) throw new Error('Wrong best overall: ' + elements['rec-best-title'].textContent);
   if (!elements['rec-best-badge'].textContent.includes('0.2574')) throw new Error('Missing score badge: ' + elements['rec-best-badge'].textContent);
 
-  // Switch vehicle to bike and demand to 1.5x -> verify recommendations re-fetch and update
+  // Switch vehicle to bike -> verify recommendations re-fetch and update
   vehicleRadios[2].checked = false;
   vehicleRadios[0].checked = true;
-  elements['demand-multiplier-range'].value = '1.5';
-  elements['demand-multiplier-range'].dispatchEvent({{ type: 'input' }});
+  vehicleRadios[0].dispatchEvent({{ type: 'change' }});
   await new Promise(r => setTimeout(r, 70));
 
   if (recCalls.length !== 2) throw new Error('Expected 2nd recommend call');

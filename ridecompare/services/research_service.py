@@ -16,7 +16,6 @@ from ridecompare.db.database import DatabaseManager
 from ridecompare.pricing_config import (
     CURRENCY_CODE,
     CURRENCY_SYMBOL,
-    DEFAULT_DEMAND_MULTIPLIER,
     ESTIMATION_DISCLAIMER,
     PROVIDER_METADATA,
     PROVIDER_ORDER,
@@ -58,7 +57,6 @@ SUMMARY_CSV_HEADERS: tuple[str, ...] = (
     "Selected Provider Models",
     "Traffic Condition",
     "Weather Condition",
-    "Demand Multiplier",
     "Model Version",
 )
 
@@ -74,12 +72,10 @@ RESULTS_CSV_HEADERS: tuple[str, ...] = (
     "Simulated Duration (min)",
     "Traffic Condition",
     "Weather Condition",
-    "Demand Multiplier",
     "Base Fare (INR)",
     "Distance Charge (INR)",
     "Time Charge (INR)",
     "Minimum Fare Adjustment (INR)",
-    "Demand Adjustment (INR)",
     "Fixed Charges (INR)",
     "Final Estimated Fare (INR)",
     "Model Version",
@@ -206,7 +202,6 @@ class ResearchService:
         providers: list[str],
         traffic: str,
         weather: str,
-        demand_multiplier: float,
     ) -> str:
         canonical = {
             "name": name.lower(),
@@ -216,7 +211,6 @@ class ResearchService:
             "providers": providers,
             "traffic": traffic,
             "weather": weather,
-            "demand_multiplier": round(demand_multiplier, 2),
         }
         encoded = json.dumps(canonical, sort_keys=True, separators=(",", ":")).encode("utf-8")
         return hashlib.sha256(encoded).hexdigest()
@@ -331,7 +325,6 @@ class ResearchService:
         providers: list[str],
         traffic_profile: Any,
         weather_profile: Any,
-        demand_dec: Decimal,
     ) -> dict[str, Any]:
         """Capture exact model coefficients, scenario multipliers, and disclaimers."""
         tariffs: dict[str, dict[str, Any]] = {}
@@ -354,7 +347,6 @@ class ResearchService:
             "traffic_multiplier": float(traffic_profile.multiplier),
             "weather_condition": weather_profile.condition_id,
             "weather_multiplier": float(weather_profile.multiplier),
-            "demand_multiplier": float(demand_dec),
             "pricing_coefficients": tariffs,
             "recommendation_weights": {
                 k: float(v) for k, v in RECOMMENDATION_WEIGHTS.items()
@@ -380,27 +372,23 @@ class ResearchService:
 
         raw_traffic = payload.get("traffic") if "traffic" in payload else payload.get("traffic_condition")
         raw_weather = payload.get("weather") if "weather" in payload else payload.get("weather_condition")
-        raw_demand = payload.get("demand_multiplier")
 
         try:
             traffic_profile = self.simulation_service.validate_traffic_condition(raw_traffic)
             weather_profile = self.simulation_service.validate_weather_condition(raw_weather)
-            demand_dec = self.fare_service.validate_demand_multiplier(raw_demand)
-        except (SimulationValidationError, FareValidationError) as exc:
+        except SimulationValidationError as exc:
             raise ResearchValidationError(str(exc)) from exc
 
         if exp_type == "baseline":
             if (
                 traffic_profile.condition_id != DEFAULT_TRAFFIC_CONDITION
                 or weather_profile.condition_id != DEFAULT_WEATHER_CONDITION
-                or demand_dec != DEFAULT_DEMAND_MULTIPLIER
             ):
                 raise ResearchValidationError(
-                    "Baseline experiments require Normal traffic, Clear weather, and 1.0x demand multiplier. "
-                    "Choose experiment_type='simulated' to apply traffic, weather, or demand multipliers."
+                    "Baseline experiments require Normal traffic and Clear weather. "
+                    "Choose experiment_type='simulated' to apply traffic or weather multipliers."
                 )
 
-        demand_float = float(demand_dec)
         fingerprint = self._build_config_fingerprint(
             name=name,
             exp_type=exp_type,
@@ -409,7 +397,6 @@ class ResearchService:
             providers=providers,
             traffic=traffic_profile.condition_id,
             weather=weather_profile.condition_id,
-            demand_multiplier=demand_float,
         )
 
         now_dt = datetime.now(timezone.utc)
@@ -421,7 +408,6 @@ class ResearchService:
             providers=providers,
             traffic_profile=traffic_profile,
             weather_profile=weather_profile,
-            demand_dec=demand_dec,
         )
         assumptions["config_fingerprint"] = fingerprint
 
@@ -454,10 +440,10 @@ class ResearchService:
                     selected_journey_ids_json, journey_snapshots_json,
                     selected_vehicles_json, selected_providers_json,
                     traffic_condition, weather_condition,
-                    traffic_multiplier, weather_multiplier, demand_multiplier,
+                    traffic_multiplier, weather_multiplier,
                     app_version, fare_model_version, assumptions_json,
                     run_count, created_at
-                ) VALUES (?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
+                ) VALUES (?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
                 """,
                 (
                     name,
@@ -470,7 +456,6 @@ class ResearchService:
                     weather_profile.condition_id,
                     float(traffic_profile.multiplier),
                     float(weather_profile.multiplier),
-                    demand_float,
                     self.app_version,
                     FARE_MODEL_VERSION,
                     json.dumps(assumptions),
@@ -500,14 +485,12 @@ class ResearchService:
         providers: list[str] = json.loads(exp_row["selected_providers_json"])
         traffic = exp_row["traffic_condition"]
         weather = exp_row["weather_condition"]
-        demand = Decimal(str(exp_row["demand_multiplier"]))
         if exp_type == "baseline" and (
             traffic != DEFAULT_TRAFFIC_CONDITION
             or weather != DEFAULT_WEATHER_CONDITION
-            or demand != DEFAULT_DEMAND_MULTIPLIER
         ):
             raise ResearchValidationError(
-                f"Experiment #{experiment_id} violates baseline conditions (expected normal/clear/1.0x)."
+                f"Experiment #{experiment_id} violates baseline conditions (expected normal/clear)."
             )
         model_version = exp_row["fare_model_version"]
         source_ids = [int(s["journey_id"]) for s in snapshots]
@@ -551,7 +534,6 @@ class ResearchService:
                         rec_bundle = self.recommendation_service.recommend(
                             routes=eligible_routes,
                             vehicle=vehicle_id,
-                            demand_multiplier=demand,
                         )
                     except RecommendationValidationError as exc:
                         raise ResearchValidationError(str(exc)) from exc
@@ -563,7 +545,6 @@ class ResearchService:
                             vehicle=vehicle_id,
                             distance_km=active_route["distance_km"],
                             duration_minutes=active_route["duration_minutes"],
-                            demand_multiplier=demand,
                         )
                         fare_items.append(fare_res)
 
@@ -588,7 +569,6 @@ class ResearchService:
                             vehicle=vehicle_id,
                             traffic=traffic,
                             weather=weather,
-                            demand_multiplier=demand,
                             selected_route_index=active_idx,
                         )
                     except SimulationValidationError as exc:
@@ -637,14 +617,12 @@ class ResearchService:
                             "simulated_duration_minutes": sim_duration_val,
                             "traffic_condition": traffic,
                             "weather_condition": weather,
-                            "demand_multiplier": float(demand),
                             "base_fare": b["base_fare"],
                             "distance_charge": b["distance_charge"],
                             "time_charge": b["time_charge"],
                             "minimum_fare": b["minimum_fare"],
                             "minimum_fare_applied": 1 if b["minimum_fare_applied"] else 0,
                             "minimum_fare_adjustment": b["minimum_fare_adjustment"],
-                            "demand_adjustment": b["demand_adjustment"],
                             "additional_fixed_charges": b["additional_fixed_charges"],
                             "final_fare": b["final_fare"],
                             "breakdown_json": json.dumps(b),
@@ -695,10 +673,9 @@ class ResearchService:
                     WHERE journey_id IN ({placeholders})
                       AND traffic_condition = ?
                       AND weather_condition = ?
-                      AND ABS(demand_multiplier - ?) < 0.001
                     ORDER BY id DESC
                     """,
-                    [*source_ids, traffic, weather, float(demand)],
+                    [*source_ids, traffic, weather],
                 ).fetchall()
                 for sr in scen_rows:
                     jid_key = int(sr["journey_id"])
@@ -721,13 +698,13 @@ class ResearchService:
                         pickup_name, destination_name, route_index, route_name,
                         experiment_type, vehicle, provider, provider_model_label,
                         distance_km, baseline_duration_minutes, simulated_duration_minutes,
-                        traffic_condition, weather_condition, demand_multiplier,
+                        traffic_condition, weather_condition,
                         base_fare, distance_charge, time_charge, minimum_fare,
                         minimum_fare_applied, minimum_fare_adjustment,
-                        demand_adjustment, additional_fixed_charges, final_fare,
+                        additional_fixed_charges, final_fare,
                         breakdown_json, is_cheapest_in_group, recommendation_score,
                         model_version, created_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         row["experiment_id"],
@@ -747,14 +724,12 @@ class ResearchService:
                         row["simulated_duration_minutes"],
                         row["traffic_condition"],
                         row["weather_condition"],
-                        row["demand_multiplier"],
                         row["base_fare"],
                         row["distance_charge"],
                         row["time_charge"],
                         row["minimum_fare"],
                         row["minimum_fare_applied"],
                         row["minimum_fare_adjustment"],
-                        row["demand_adjustment"],
                         row["additional_fixed_charges"],
                         row["final_fare"],
                         row["breakdown_json"],
@@ -810,7 +785,6 @@ class ResearchService:
             "weather_condition": row["weather_condition"],
             "traffic_multiplier": row["traffic_multiplier"],
             "weather_multiplier": row["weather_multiplier"],
-            "demand_multiplier": row["demand_multiplier"],
             "app_version": row["app_version"],
             "fare_model_version": row["fare_model_version"],
             "run_count": int(row["run_count"]),
@@ -901,14 +875,12 @@ class ResearchService:
                 "simulated_duration_minutes": r["simulated_duration_minutes"],
                 "traffic_condition": r["traffic_condition"],
                 "weather_condition": r["weather_condition"],
-                "demand_multiplier": r["demand_multiplier"],
                 "base_fare": r["base_fare"],
                 "distance_charge": r["distance_charge"],
                 "time_charge": r["time_charge"],
                 "minimum_fare": r["minimum_fare"],
                 "minimum_fare_applied": bool(r["minimum_fare_applied"]),
                 "minimum_fare_adjustment": r["minimum_fare_adjustment"],
-                "demand_adjustment": r["demand_adjustment"],
                 "additional_fixed_charges": r["additional_fixed_charges"],
                 "final_fare": r["final_fare"],
                 "breakdown": json.loads(r["breakdown_json"]),
@@ -993,7 +965,6 @@ class ResearchService:
                 }
                 empty_payload["by_traffic_condition"] = []
                 empty_payload["by_weather_condition"] = []
-                empty_payload["by_demand_multiplier"] = []
             return empty_payload
 
         exp_ids = {int(r["experiment_id"]) for r in base_rows}
@@ -1230,34 +1201,6 @@ class ResearchService:
         analysis["by_weather_condition"] = _condition_breakdown(
             WEATHER_ORDER, "weather_condition", lambda x: str(x).title()
         )
-
-        distinct_demands = sorted({round(float(r["demand_multiplier"]), 2) for r in base_rows})
-        demand_groups: list[dict[str, Any]] = []
-        for dm in distinct_demands:
-            dm_rows = [r for r in base_rows if round(float(r["demand_multiplier"]), 2) == dm]
-            veh_list = []
-            for v_id in VEHICLE_ORDER:
-                vr = [r for r in dm_rows if r["vehicle"] == v_id]
-                if not vr:
-                    continue
-                v_fares = [float(r["final_fare"]) for r in vr]
-                veh_list.append(
-                    {
-                        "vehicle": v_id,
-                        "vehicle_name": VEHICLE_METADATA[v_id],
-                        "sample_count": len(v_fares),
-                        "average_fare": round(sum(v_fares) / len(v_fares), 2),
-                    }
-                )
-            demand_groups.append(
-                {
-                    "demand_multiplier": dm,
-                    "label": f"{dm:.2f}x",
-                    "sample_count": len(dm_rows),
-                    "by_vehicle": veh_list,
-                }
-            )
-        analysis["by_demand_multiplier"] = demand_groups
         return analysis
 
     def get_research_analysis(self) -> dict[str, Any]:
@@ -1380,7 +1323,6 @@ class ResearchService:
                             ),
                             sanitize_csv_cell(r["traffic_condition"]),
                             sanitize_csv_cell(r["weather_condition"]),
-                            _safe_float(r["demand_multiplier"], 2),
                             sanitize_csv_cell(r["fare_model_version"]),
                         ]
                     )
@@ -1428,12 +1370,10 @@ class ResearchService:
                             ),
                             sanitize_csv_cell(r["traffic_condition"]),
                             sanitize_csv_cell(r["weather_condition"]),
-                            _safe_float(r["demand_multiplier"], 2),
                             _safe_float(r["base_fare"], 2),
                             _safe_float(r["distance_charge"], 2),
                             _safe_float(r["time_charge"], 2),
                             _safe_float(r["minimum_fare_adjustment"], 2),
-                            _safe_float(r["demand_adjustment"], 2),
                             _safe_float(r["additional_fixed_charges"], 2),
                             _safe_float(r["final_fare"], 2),
                             sanitize_csv_cell(r["model_version"]),

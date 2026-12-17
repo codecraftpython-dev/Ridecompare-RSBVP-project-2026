@@ -8,7 +8,7 @@
       <span class="section-eyebrow eyebrow-teal">Why RideCompare Exists</span>
       <h2 class="section-heading">Making Everyday Ride Costs Easy to Understand</h2>
       <p>
-        Before booking a two-wheeler, auto-rickshaw, or cab, commuters often wonder why a fare feels higher than expected &mdash; is it the longer route, heavier traffic time, or peak-hour demand?
+        Before booking a two-wheeler, auto-rickshaw, or cab, commuters often wonder why a fare feels higher than expected &mdash; is it the longer road distance or heavier traffic travel time?
       </p>
       <p>
         RideCompare solves that curiosity in one calm workspace. Instead of guessing or jumping across apps, you pick two places on a real road map and immediately see clear, itemized INR estimates for Bike, Auto, and Cab models side by side.
@@ -36,7 +36,7 @@
     <article class="about-friendly-card card-accent-blue">
       <span class="badge badge-info">01 &middot; Practical Clarity</span>
       <h3>What Problem It Solves</h3>
-      <p>Single price totals rarely tell you whether a trip is costly because of distance or slow travel time. RideCompare splits every estimate into base fee, distance charge, time charge, minimum fare floor, and demand multiplier.</p>
+      <p>Single price totals rarely tell you whether a trip is costly because of distance or slow travel time. RideCompare splits every estimate into base fee, distance charge, time charge, minimum fare floor, and additional fixed charges.</p>
     </article>
 
     <article class="about-friendly-card card-accent-teal">
@@ -90,7 +90,7 @@
         <div class="prose-block">
           <div class="formula-box">
             <code>Raw Fare = Base + (D &times; Rate_km) + (T &times; Rate_min)</code><br>
-            <code>Final Estimated Fare = max(Min Fare, Raw Fare) &times; Demand + Fixed</code>
+            <code>Final Estimated Fare = max(Min Fare, Raw Fare) + Fixed</code>
           </div>
           <p>Best Overall ranking normalizes Price (<code>62.5%</code>) and Travel Time (<code>37.5%</code>), excluding unverified live driver availability (<code>C</code>) rather than fabricating availability values.</p>
         </div>

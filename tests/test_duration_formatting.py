@@ -126,7 +126,6 @@ console.log(JSON.stringify(out));
             json={
                 "routes": [{"route_index": 0, "route_name": "Yamuna Expy", "distance_km": 231.7, "duration_minutes": 250.0}],
                 "vehicle": "cab",
-                "demand_multiplier": 1.0,
             },
         )
         self.assertEqual(rec_resp.status_code, 200)
@@ -144,7 +143,6 @@ console.log(JSON.stringify(out));
                 "vehicle": "cab",
                 "traffic": "heavy",
                 "weather": "clear",
-                "demand_multiplier": 1.0,
             },
         )
         self.assertEqual(sim_resp.status_code, 200)

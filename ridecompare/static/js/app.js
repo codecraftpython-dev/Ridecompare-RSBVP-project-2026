@@ -26,10 +26,6 @@
   const compareSubmitLabel = document.getElementById("compare-submit-label");
   const formFeedback = document.getElementById("form-feedback");
 
-  const demandRangeInput = document.getElementById("demand-multiplier-range");
-  const demandNumberInput = document.getElementById("demand-multiplier-input");
-  const demandBadge = document.getElementById("demand-multiplier-badge");
-
   const distanceValueEl = document.getElementById("route-distance-value");
   const durationValueEl = document.getElementById("route-duration-value");
   const alternativesBar = document.getElementById("route-alternatives-bar");
@@ -62,7 +58,6 @@
 
   const simTrafficSelect = document.getElementById("sim-traffic-select");
   const simWeatherSelect = document.getElementById("sim-weather-select");
-  const simDemandReadout = document.getElementById("sim-demand-readout");
   const simStatusBanner = document.getElementById("sim-status-banner");
   const simRunBtn = document.getElementById("sim-run-btn");
   const simRunLabel = document.getElementById("sim-run-label");
@@ -185,7 +180,6 @@
     },
     routes: [],
     activeRouteIndex: 0,
-    demandMultiplier: 1.0,
     lastComparison: null,
     lastRecommendation: null,
     aiInsightSeq: 0,
@@ -360,24 +354,6 @@
 
   if (typeof window !== "undefined") {
     window.RideCompareFormatters = { formatDuration, formatDurationDelta };
-  }
-
-  function readValidatedDemandMultiplier() {
-    const raw = demandNumberInput ? demandNumberInput.value : state.demandMultiplier;
-    const parsed = Number(raw);
-    if (!Number.isFinite(parsed) || parsed < 1.0 || parsed > 2.0) {
-      return null;
-    }
-    return Math.round(parsed * 100) / 100;
-  }
-
-  function syncDemandMultiplierUi(value) {
-    const clamped = Math.min(2.0, Math.max(1.0, Number(value) || 1.0));
-    state.demandMultiplier = Math.round(clamped * 100) / 100;
-    if (demandRangeInput) demandRangeInput.value = state.demandMultiplier.toFixed(1);
-    if (demandNumberInput) demandNumberInput.value = state.demandMultiplier.toFixed(1);
-    if (demandBadge) demandBadge.textContent = `${state.demandMultiplier.toFixed(1)}x`;
-    if (simDemandReadout) simDemandReadout.textContent = `${state.demandMultiplier.toFixed(1)}x`;
   }
 
   /* -------------------------------------------------------
@@ -847,7 +823,7 @@
     const label = idx === 0 ? "Primary route" : `Alternative route ${idx}`;
     const summaryPart = route.summary ? ` via ${route.summary}` : "";
     const prefix = state.activeMode === "demo" ? "[DEMO SAMPLE] " : "";
-    return `${prefix}${label}${summaryPart} ready (${Number(route.distance_km).toFixed(2)} km, ${formatDuration(route.duration_minutes)}) for ${getSelectedVehicleLabel()} at ${state.demandMultiplier.toFixed(1)}x demand.`;
+    return `${prefix}${label}${summaryPart} ready (${Number(route.distance_km).toFixed(2)} km, ${formatDuration(route.duration_minutes)}) for ${getSelectedVehicleLabel()}.`;
   }
 
   async function selectAlternativeRoute(idx) {
@@ -1626,8 +1602,7 @@
       const demoTag = state.activeMode === "demo" ? "[DEMO SAMPLE] " : "";
       fareResultsSubtitle.textContent =
         `${demoTag}Model estimates for ${Number(journey.distance_km).toFixed(2)} km, ` +
-        `${formatDuration(journey.duration_minutes)} at ` +
-        `${Number(journey.demand_multiplier || 1.0).toFixed(1)}x demand.`;
+        `${formatDuration(journey.duration_minutes)}.`;
     }
 
     const activeVehicleEstimates =
@@ -1680,11 +1655,6 @@
           }
           appendBreakdownRow(
             list,
-            `Demand adjustment (${Number(b.demand_multiplier).toFixed(1)}x)`,
-            `+${formatInr(b.demand_adjustment)}`
-          );
-          appendBreakdownRow(
-            list,
             "Additional fixed charges",
             formatInr(b.additional_fixed_charges)
           );
@@ -1712,7 +1682,6 @@
           formatInr(b.distance_charge),
           formatInr(b.time_charge),
           b.minimum_fare_applied ? `+${formatInr(b.minimum_fare_adjustment)}` : formatInr(0),
-          `+${formatInr(b.demand_adjustment)}`,
           formatInr(b.additional_fixed_charges),
           formatInr(b.final_fare),
         ];
@@ -1734,8 +1703,7 @@
           ? ` · Ineligible for route: ${ineligible.map((v) => v.charAt(0).toUpperCase() + v.slice(1)).join(", ")}`
           : "";
         combinationsMeta.textContent =
-          `${comparisonData.results.length} eligible combinations · ${comparisonData.currency} · ` +
-          `${Number(journey.demand_multiplier || 1.0).toFixed(1)}x demand${excludedSuffix}`;
+          `${comparisonData.results.length} eligible combinations · ${comparisonData.currency}${excludedSuffix}`;
       }
       allCombinationsSection.hidden = false;
     }
@@ -1754,12 +1722,6 @@
     const activeRoute = state.routes[state.activeRouteIndex];
     if (!activeRoute) return;
 
-    const validatedDemand = readValidatedDemandMultiplier();
-    if (validatedDemand === null) {
-      showFareFeedback("Demand multiplier must be between 1.0 and 2.0.", "error");
-      return;
-    }
-    syncDemandMultiplierUi(validatedDemand);
     setFaresLoadingState();
 
     try {
@@ -1767,7 +1729,6 @@
         distance_km: activeRoute.distance_km,
         duration_minutes: activeRoute.duration_minutes,
         vehicle: getSelectedVehicleId(),
-        demand_multiplier: validatedDemand,
         route: {
           summary: activeRoute.summary || null,
           route_index: state.activeRouteIndex,
@@ -1908,12 +1869,6 @@
   async function recommendForAvailableRoutes() {
     if (!Array.isArray(state.routes) || !state.routes.length) return;
 
-    const validatedDemand = readValidatedDemandMultiplier();
-    if (validatedDemand === null) {
-      showFareFeedback("Demand multiplier must be between 1.0 and 2.0.", "error");
-      return;
-    }
-
     setRecommendationsLoadingState();
 
     const routeCandidates = state.routes.map((route, idx) => ({
@@ -1927,7 +1882,6 @@
       const recPayload = {
         routes: routeCandidates,
         vehicle: getSelectedVehicleId(),
-        demand_multiplier: validatedDemand,
       };
       if (state.pickup) recPayload.pickup = buildPlaceGeoPayload(state.pickup, false);
       if (state.destination) recPayload.destination = buildPlaceGeoPayload(state.destination, false);
@@ -1980,7 +1934,7 @@
     }
     if (simResultsSubtitle) {
       simResultsSubtitle.textContent =
-        "Select traffic, weather, and demand conditions and click Run Simulation to compare against baseline.";
+        "Select traffic and weather conditions and click Run Simulation to compare against baseline.";
     }
     hideSimFeedback(simStatusBanner);
     hideSimFeedback(simFeedback);
@@ -2043,8 +1997,7 @@
     }
     if (simResultsSubtitle) {
       simResultsSubtitle.textContent =
-        `${scenario.traffic_label} traffic · ${scenario.weather_label} weather · ` +
-        `${Number(scenario.demand_multiplier || 1.0).toFixed(1)}x demand (${summary.active_route_name})`;
+        `${scenario.traffic_label} traffic · ${scenario.weather_label} weather (${summary.active_route_name})`;
     }
 
     if (simBaselineDuration) {
@@ -2145,13 +2098,6 @@
       return;
     }
 
-    const validatedDemand = readValidatedDemandMultiplier();
-    if (validatedDemand === null) {
-      showSimFeedback(simStatusBanner, "Demand multiplier must be between 1.0 and 2.0.", "error");
-      return;
-    }
-    syncDemandMultiplierUi(validatedDemand);
-
     const traffic = simTrafficSelect ? simTrafficSelect.value : "normal";
     const weather = simWeatherSelect ? simWeatherSelect.value : "clear";
 
@@ -2172,7 +2118,6 @@
         vehicle: getSelectedVehicleId(),
         traffic,
         weather,
-        demand_multiplier: validatedDemand,
         selected_route_index: state.activeRouteIndex,
       };
       if (state.pickup) simPayload.pickup = buildPlaceGeoPayload(state.pickup, false);
@@ -2206,7 +2151,6 @@
   async function resetSimulationToBaseline() {
     if (simTrafficSelect) simTrafficSelect.value = "normal";
     if (simWeatherSelect) simWeatherSelect.value = "clear";
-    syncDemandMultiplierUi(1.0);
 
     if (state.routes.length > 0) {
       const activeRoute = state.routes[state.activeRouteIndex];
@@ -2312,33 +2256,6 @@
         }
       });
     });
-
-    if (demandRangeInput && demandNumberInput) {
-      demandRangeInput.addEventListener("input", () => {
-        syncDemandMultiplierUi(demandRangeInput.value);
-        markSimulationStale();
-        if (state.routes.length > 0) {
-          compareFaresForActiveRoute();
-          recommendForAvailableRoutes();
-        }
-      });
-
-      demandNumberInput.addEventListener("change", () => {
-        const validated = readValidatedDemandMultiplier();
-        if (validated === null) {
-          showFareFeedback("Demand multiplier must be between 1.0 and 2.0.", "error");
-          return;
-        }
-        syncDemandMultiplierUi(validated);
-        markSimulationStale();
-        if (state.routes.length > 0) {
-          const activeRoute = state.routes[state.activeRouteIndex];
-          showFormFeedback(formatRouteFeedback(activeRoute, state.activeRouteIndex), "info");
-          compareFaresForActiveRoute();
-          recommendForAvailableRoutes();
-        }
-      });
-    }
 
     if (simTrafficSelect) {
       simTrafficSelect.addEventListener("change", () => {
@@ -2452,12 +2369,11 @@
       ? state.destination.display_name || state.destination.name || ""
       : (destinationInput && destinationInput.value ? destinationInput.value.trim() : "");
     const vehicle = getSelectedVehicleId();
-    const demand = Number(state.demandMultiplier || 1.0).toFixed(2);
     const simKey =
       state.simulation && state.simulation.hasResult && !state.simulation.isStale && state.simulation.lastResult
-        ? `${state.simulation.lastResult.scenario?.traffic || ""}|${state.simulation.lastResult.scenario?.weather || ""}|${Number(state.simulation.lastResult.scenario?.demand_multiplier || demand).toFixed(2)}`
+        ? `${state.simulation.lastResult.scenario?.traffic || ""}|${state.simulation.lastResult.scenario?.weather || ""}`
         : "baseline";
-    return `${pickupName}|${destName}|${state.activeRouteIndex}|${vehicle}|${demand}|${simKey}`;
+    return `${pickupName}|${destName}|${state.activeRouteIndex}|${vehicle}|${simKey}`;
   }
 
   function refreshSaveJourneyButtonState() {
@@ -2567,7 +2483,6 @@
       routes: routeCandidates,
       selected_route_index: state.activeRouteIndex,
       vehicle: getSelectedVehicleId(),
-      demand_multiplier: state.demandMultiplier,
     };
 
     if (
@@ -2581,7 +2496,6 @@
       payload.simulation = {
         traffic: scen.traffic,
         weather: scen.weather,
-        demand_multiplier: scen.demand_multiplier,
         is_stale: false,
       };
     }
@@ -2685,7 +2599,7 @@
       ["Pickup", journey.pickup_name],
       ["Destination", journey.destination_name],
       ["Selected Route", `${journey.route_name} (${Number(journey.distance_km).toFixed(2)} km, ${formatDuration(journey.baseline_duration_minutes)})`],
-      ["Vehicle & Demand", `${journey.vehicle_name || journey.selected_vehicle} · ${Number(journey.demand_multiplier || 1.0).toFixed(1)}x demand`],
+      ["Vehicle Category", `${journey.vehicle_name || journey.selected_vehicle}`],
       ["Model Version", journey.fare_model_version || "m4-v1"],
       ["Disclaimer", "Model-based estimates, not live provider quotes."],
     ];
@@ -2706,7 +2620,7 @@
       const wrap = createEl("div", "table-scroll");
       const table = createEl("table", "combinations-table");
       table.innerHTML =
-        "<thead><tr><th>Provider Model</th><th>Base</th><th>Distance</th><th>Time</th><th>Demand</th><th>Final Est. Fare</th></tr></thead>";
+        "<thead><tr><th>Provider Model</th><th>Base</th><th>Distance</th><th>Time</th><th>Final Est. Fare</th></tr></thead>";
       const tbody = document.createElement("tbody");
       selectedFares.forEach((f) => {
         const tr = document.createElement("tr");
@@ -2715,12 +2629,11 @@
           formatInr(f.base_fare),
           formatInr(f.distance_charge),
           formatInr(f.time_charge),
-          `+${formatInr(f.demand_adjustment)}`,
           formatInr(f.final_fare),
         ].forEach((cellVal, idx) => {
           const td = document.createElement("td");
           td.textContent = cellVal;
-          if (idx === 5) td.className = "col-final";
+          if (idx === 4) td.className = "col-final";
           tr.appendChild(td);
         });
         tbody.appendChild(tr);
@@ -2758,7 +2671,7 @@
         const header = createEl(
           "div",
           "detail-scenario-header",
-          `${String(sc.traffic_condition).toUpperCase()} traffic · ${String(sc.weather_condition).toUpperCase()} weather · ${Number(sc.demand_multiplier).toFixed(1)}x demand`
+          `${String(sc.traffic_condition).toUpperCase()} traffic · ${String(sc.weather_condition).toUpperCase()} weather`
         );
         const meta = createEl(
           "p",
@@ -2861,7 +2774,7 @@
           createEl(
             "span",
             "history-meta-badge",
-            `${vehicleDisplay} · ${Number(j.demand_multiplier || 1.0).toFixed(1)}x demand`
+            vehicleDisplay
           )
         );
         titleWrap.appendChild(metaRow);
@@ -3306,9 +3219,6 @@
     const resProvidersGroup = document.getElementById("res-providers-group");
     const resTrafficSelect = document.getElementById("res-traffic-select");
     const resWeatherSelect = document.getElementById("res-weather-select");
-    const resDemandRange = document.getElementById("res-demand-range");
-    const resDemandInput = document.getElementById("res-demand-input");
-    const resDemandBadge = document.getElementById("res-demand-badge");
     const resConfigSummary = document.getElementById("res-config-summary");
     const resConfigFeedback = document.getElementById("res-config-feedback");
     const resCreateBtn = document.getElementById("res-create-btn");
@@ -3394,32 +3304,6 @@
         if (!isSim) resWeatherSelect.value = "clear";
         resWeatherSelect.disabled = !isSim;
       }
-      if (resDemandRange) {
-        if (!isSim) resDemandRange.value = "1";
-        resDemandRange.disabled = !isSim;
-      }
-      if (resDemandInput) {
-        if (!isSim) resDemandInput.value = "1";
-        resDemandInput.disabled = !isSim;
-      }
-      if (!isSim && resDemandBadge) {
-        resDemandBadge.textContent = "1.00x";
-      }
-      updateConfigSummary();
-    }
-
-    function getResearchDemand() {
-      if (getExperimentType() === "baseline") return 1.0;
-      const raw = resDemandInput ? Number(resDemandInput.value) : 1.0;
-      if (!Number.isFinite(raw)) return 1.0;
-      return Math.min(2.0, Math.max(1.0, Math.round(raw * 100) / 100));
-    }
-
-    function syncDemandControls(newValue) {
-      const clamped = Math.min(2.0, Math.max(1.0, Math.round(Number(newValue || 1.0) * 100) / 100));
-      if (resDemandRange) resDemandRange.value = String(clamped);
-      if (resDemandInput) resDemandInput.value = String(clamped);
-      if (resDemandBadge) resDemandBadge.textContent = `${clamped.toFixed(2)}x`;
       updateConfigSummary();
     }
 
@@ -3443,13 +3327,12 @@
       const expType = getExperimentType();
       const traffic = resTrafficSelect ? resTrafficSelect.value : "normal";
       const weather = resWeatherSelect ? resWeatherSelect.value : "clear";
-      const demand = getResearchDemand();
       const maxObservations = jIds.length * vehicles.length * providers.length;
 
       resConfigSummary.textContent =
         `Configuration Preview: ${jIds.length} saved journey(s) × ${vehicles.length} vehicle category(s) × ` +
         `${providers.length} provider model(s) (up to ${maxObservations} model estimate row(s)). ` +
-        `Mode: ${expType.toUpperCase()} | Traffic: ${traffic} | Weather: ${weather} | Demand: ${demand.toFixed(2)}x. ` +
+        `Mode: ${expType.toUpperCase()} | Traffic: ${traffic} | Weather: ${weather}. ` +
         `Uses stored SQLite route snapshots with zero Google Maps API calls.`;
     }
 
@@ -3528,8 +3411,7 @@
         resDetailMeta.textContent =
           `${String(exp.experiment_type).toUpperCase()} | ${exp.journeys_count} journey(s) | ` +
           `Traffic: ${exp.traffic_condition} | Weather: ${exp.weather_condition} | ` +
-          `Demand: ${Number(exp.demand_multiplier).toFixed(2)}x | Run count: ${exp.run_count} | ` +
-          `Model: ${exp.fare_model_version}`;
+          `Run count: ${exp.run_count} | Model: ${exp.fare_model_version}`;
       }
       if (resDetailExportResultsLink) {
         resDetailExportResultsLink.href = `/api/research/experiments/${exp.id}/export?type=results`;
@@ -3598,7 +3480,7 @@
         if (!rows.length) {
           const tr = createEl("tr");
           const td = createEl("td", "", "No execution rows yet. Click 'Re-run Experiment' to execute.");
-          td.colSpan = 12;
+          td.colSpan = 11;
           tr.appendChild(td);
           resDetailTbody.appendChild(tr);
         } else {
@@ -3622,13 +3504,12 @@
               createEl(
                 "td",
                 "",
-                `${r.traffic_condition} / ${r.weather_condition} / ${Number(r.demand_multiplier).toFixed(2)}x`
+                `${r.traffic_condition} / ${r.weather_condition}`
               )
             );
             tr.appendChild(createEl("td", "", formatInr(r.base_fare)));
             tr.appendChild(createEl("td", "", formatInr(r.distance_charge)));
             tr.appendChild(createEl("td", "", formatInr(r.time_charge)));
-            tr.appendChild(createEl("td", "", formatInr(r.demand_adjustment)));
             tr.appendChild(createEl("td", "fare-total-cell", formatInr(r.final_fare)));
             resDetailTbody.appendChild(tr);
           });
@@ -3757,7 +3638,7 @@
             createEl(
               "span",
               "history-meta-badge",
-              `${exp.traffic_condition} / ${exp.weather_condition} / ${Number(exp.demand_multiplier).toFixed(2)}x`
+              `${exp.traffic_condition} / ${exp.weather_condition}`
             )
           );
           left.appendChild(badges);
@@ -3847,15 +3728,6 @@
                 `(${formatDurationDelta(sim.duration_impact.average_additional_delay_minutes)}, +${Number(sim.duration_impact.average_delay_percentage || 0).toFixed(1)}%).`
             )
           );
-          if (Array.isArray(sim.by_demand_multiplier) && sim.by_demand_multiplier.length) {
-            resSimulatedInsights.appendChild(
-              createEl(
-                "div",
-                "res-insight-row",
-                `Demand multiplier levels recorded: ${sim.by_demand_multiplier.map((d) => `${d.label} (n=${d.sample_count})`).join(", ")}.`
-              )
-            );
-          }
         }
       }
 
@@ -4007,7 +3879,6 @@
       const expType = getExperimentType();
       const traffic = resTrafficSelect ? resTrafficSelect.value : "normal";
       const weather = resWeatherSelect ? resWeatherSelect.value : "clear";
-      const demand = getResearchDemand();
 
       if (!name) {
         showResearchAlert(resConfigFeedback, "Please enter a descriptive experiment name.", "error");
@@ -4042,7 +3913,6 @@
             experiment_type: expType,
             traffic,
             weather,
-            demand_multiplier: demand,
             execute: Boolean(executeNow),
           }),
         });
@@ -4093,12 +3963,6 @@
     }
     if (resWeatherSelect) {
       resWeatherSelect.addEventListener("change", updateConfigSummary);
-    }
-    if (resDemandRange) {
-      resDemandRange.addEventListener("input", () => syncDemandControls(resDemandRange.value));
-    }
-    if (resDemandInput) {
-      resDemandInput.addEventListener("change", () => syncDemandControls(resDemandInput.value));
     }
     if (resSelectAllJourneysBtn) {
       resSelectAllJourneysBtn.addEventListener("click", () => {
@@ -4336,7 +4200,6 @@
       distance_km: activeRoute.distance_km,
       duration_minutes: activeRoute.duration_minutes,
       vehicle,
-      demand_multiplier: state.demandMultiplier,
       providers,
       recommendations: state.lastRecommendation
         ? {
@@ -4360,7 +4223,6 @@
       ctx.simulation = {
         traffic_condition: sc.traffic_label || sc.traffic || "",
         weather_condition: sc.weather_label || sc.weather || "",
-        demand_multiplier: sc.demand_multiplier || state.demandMultiplier,
         baseline_duration_minutes: sum.baseline_duration_minutes,
         simulated_duration_minutes: sum.simulated_duration_minutes,
         additional_delay_minutes: sum.additional_delay_minutes,

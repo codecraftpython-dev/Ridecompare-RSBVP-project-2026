@@ -87,7 +87,7 @@
             type="text"
             class="text-input"
             maxlength="160"
-            placeholder="e.g., NCR Cab Heavy Rainy Demand Sweep"
+            placeholder="e.g., NCR Cab Heavy Rainy Sweep"
             required
           >
         </div>
@@ -97,7 +97,7 @@
           <div class="res-type-toggle" role="radiogroup" aria-label="Experiment Type">
             <label class="res-radio-pill">
               <input type="radio" name="res_exp_type" value="baseline" checked>
-              <span>Baseline (Normal &middot; Clear &middot; 1.0x)</span>
+              <span>Baseline (Normal &middot; Clear)</span>
             </label>
             <label class="res-radio-pill">
               <input type="radio" name="res_exp_type" value="simulated">
@@ -166,17 +166,6 @@
             <option value="{{ cond.id }}" data-multiplier="{{ '%.2f'|format(cond.multiplier) }}">{{ cond.label }} ({{ '%.2f'|format(cond.multiplier) }}x)</option>
             {% endfor %}
           </select>
-        </div>
-
-        <div class="form-group">
-          <div class="demand-header">
-            <label for="res-demand-range" class="field-label">Demand Multiplier (1.0x &ndash; 2.0x)</label>
-            <span id="res-demand-badge" class="badge badge-info">1.00x</span>
-          </div>
-          <div class="demand-controls">
-            <input id="res-demand-range" type="range" min="1.0" max="2.0" step="0.1" value="1.0" class="demand-slider" disabled>
-            <input id="res-demand-input" type="number" min="1.0" max="2.0" step="0.05" value="1.0" class="text-input demand-number-input" aria-label="Experiment demand multiplier" disabled>
-          </div>
         </div>
       </div>
 
@@ -273,7 +262,6 @@
               <th>Base</th>
               <th>Distance Chg.</th>
               <th>Time Chg.</th>
-              <th>Demand Adj.</th>
               <th>Final Est. Fare</th>
             </tr>
           </thead>
@@ -328,7 +316,7 @@
     <div class="res-export-grid">
       <article class="res-export-card">
         <h3 class="subpanel-title">A. Experiment Summary CSV</h3>
-        <p class="muted-text">Includes Experiment ID, Name, Date, Type, Status, Journey Count, Selected Vehicles, Providers, Traffic, Weather, Demand Multiplier, and Model Version.</p>
+        <p class="muted-text">Includes Experiment ID, Name, Date, Type, Status, Journey Count, Selected Vehicles, Providers, Traffic, Weather, and Model Version.</p>
         <div class="res-export-actions">
           <a href="{{ url_for('api.export_all_research_experiments', type='summary') }}" class="btn-outline-animated btn-sm">Download All Summaries</a>
           <a href="{{ url_for('api.export_all_research_experiments', type='summary', experiment_type='baseline') }}" class="btn-outline-animated btn-sm">Baseline Only</a>

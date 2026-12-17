@@ -98,23 +98,34 @@ class Milestone1TestCase(unittest.TestCase):
         )
         for asset_path in svg_paths:
             with self.subTest(asset=asset_path):
-                res = self.client.get(asset_path)
-                self.assertEqual(res.status_code, 200)
-                self.assertIn("svg", (res.mimetype or "").lower())
-                svg_text = res.get_data(as_text=True)
-                self.assertIn("<svg", svg_text)
-                svg_no_ns = svg_text.replace('xmlns="http://www.w3.org/2000/svg"', "")
-                self.assertNotIn("http://", svg_no_ns)
-                self.assertNotIn("https://", svg_no_ns)
-                ET.fromstring(svg_text)
+                with self.client.get(asset_path) as res:
+                    self.assertEqual(res.status_code, 200)
+                    self.assertIn("svg", (res.mimetype or "").lower())
+                    svg_text = res.get_data(as_text=True)
+                    self.assertIn("<svg", svg_text)
+                    svg_no_ns = svg_text.replace('xmlns="http://www.w3.org/2000/svg"', "")
+                    self.assertNotIn("http://", svg_no_ns)
+                    self.assertNotIn("https://", svg_no_ns)
+                    ET.fromstring(svg_text)
 
         for route in ("/", "/analytics", "/history", "/research", "/about", "/feedback", "/terms"):
             with self.subTest(route=route):
-                html = self.client.get(route).get_data(as_text=True)
-                self.assertIn('rel="icon" type="image/svg+xml"', html)
-                self.assertIn("favicon.svg", html)
-                self.assertIn("ridecompare-mark.svg", html)
-                self.assertIn("ridecompare-ai-logo.svg", html)
+                with self.client.get(route) as res:
+                    html = res.get_data(as_text=True)
+                    self.assertIn('rel="icon" type="image/svg+xml"', html)
+                    self.assertIn("favicon.svg", html)
+                    self.assertIn("ridecompare-mark.svg", html)
+                    self.assertIn("ridecompare-ai-logo.svg", html)
+                    for removed_id in (
+                        "demand-multiplier-input",
+                        "demand-multiplier-range",
+                        "demand-multiplier-badge",
+                        "sim-demand-readout",
+                        "res-demand-input",
+                        "res-demand-range",
+                        "res-demand-badge",
+                    ):
+                        self.assertNotIn(removed_id, html)
 
 
 if __name__ == "__main__":

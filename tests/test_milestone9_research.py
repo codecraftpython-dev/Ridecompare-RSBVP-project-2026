@@ -55,8 +55,7 @@ def _save_sample_journey(client, *, token: str, pickup_name: str, dest_name: str
             },
         ],
         "selected_route_index": 0,
-        "vehicle": vehicle,
-        "demand_multiplier": 1.0,
+        "vehicle": "cab" if vehicle == "cab" else vehicle,
     }
     if simulation is not None:
         payload["simulation"] = simulation
@@ -140,7 +139,7 @@ class Milestone9ResearchTestCase(unittest.TestCase):
         mgr = DatabaseManager(v1_db)
         ver = mgr.initialize()
         self.assertEqual(ver, CURRENT_SCHEMA_VERSION)
-        self.assertEqual(ver, 3)
+        self.assertEqual(ver, 4)
 
         with mgr.connection() as c2:
             tables = {
@@ -158,6 +157,18 @@ class Milestone9ResearchTestCase(unittest.TestCase):
             ):
                 self.assertIn(t, tables)
 
+            for tbl in (
+                "journeys",
+                "fare_results",
+                "simulation_scenarios",
+                "scenario_fare_results",
+                "research_experiments",
+                "research_experiment_results",
+            ):
+                cols = {row[1] for row in c2.execute(f"PRAGMA table_info({tbl})").fetchall()}
+                self.assertNotIn("demand_multiplier", cols)
+                self.assertNotIn("demand_adjustment", cols)
+
             migs_first = c2.execute(
                 "SELECT version, name, applied_at FROM schema_migrations ORDER BY version"
             ).fetchall()
@@ -167,6 +178,7 @@ class Milestone9ResearchTestCase(unittest.TestCase):
                     (1, "m8_initial_schema"),
                     (2, "m9_research_experiments"),
                     (3, "feedback_submissions"),
+                    (4, "remove_demand_multiplier"),
                 ],
             )
 
@@ -179,7 +191,7 @@ class Milestone9ResearchTestCase(unittest.TestCase):
 
         # Reinitializing must be idempotent and must not rerun or corrupt migrations
         ver_again = mgr.initialize()
-        self.assertEqual(ver_again, 3)
+        self.assertEqual(ver_again, 4)
         with mgr.connection() as c3:
             migs_second = c3.execute(
                 "SELECT version, name, applied_at FROM schema_migrations ORDER BY version"
@@ -210,27 +222,27 @@ class Milestone9ResearchTestCase(unittest.TestCase):
             {"experiment_name": "Bad Type", "journey_ids": [jid], "vehicles": ["cab"], "providers": ["uber"], "experiment_type": "real"},
             {"experiment_name": "Baseline Heavy", "journey_ids": [jid], "vehicles": ["cab"], "providers": ["uber"], "experiment_type": "baseline", "traffic": "heavy"},
             {"experiment_name": "Baseline Rainy", "journey_ids": [jid], "vehicles": ["cab"], "providers": ["uber"], "experiment_type": "baseline", "weather": "rainy"},
-            {"experiment_name": "Baseline Surge Rejected", "journey_ids": [jid], "vehicles": ["cab"], "providers": ["uber"], "experiment_type": "baseline", "demand_multiplier": 1.5},
-            {"experiment_name": "Bad Demand", "journey_ids": [jid], "vehicles": ["cab"], "providers": ["uber"], "experiment_type": "simulated", "demand_multiplier": 2.8},
         ]
         for bad in invalid_cases:
             r = self.client.post("/api/research/experiments", json=bad)
             self.assertEqual(r.status_code, 400, msg=f"Expected 400 for {bad}")
 
-        # Simulated 1.5x demand is explicitly accepted
+        # Simulated traffic and weather are explicitly accepted
         sim_ok = self.client.post(
             "/api/research/experiments",
             json={
-                "experiment_name": "Simulated 1.5x Demand Accepted",
+                "experiment_name": "Simulated Heavy Rainy Accepted",
                 "journey_ids": [jid],
                 "vehicles": ["cab"],
                 "providers": ["uber"],
                 "experiment_type": "simulated",
-                "demand_multiplier": 1.5,
+                "traffic": "heavy",
+                "weather": "rainy",
             },
         )
         self.assertEqual(sim_ok.status_code, 201)
-        self.assertAlmostEqual(sim_ok.get_json()["experiment"]["demand_multiplier"], 1.5)
+        self.assertEqual(sim_ok.get_json()["experiment"]["traffic_condition"], "heavy")
+        self.assertEqual(sim_ok.get_json()["experiment"]["weather_condition"], "rainy")
 
         valid_payload = {
             "experiment_name": "Baseline Delhi Corridor Study",
@@ -238,7 +250,6 @@ class Milestone9ResearchTestCase(unittest.TestCase):
             "vehicles": ["bike", "auto", "cab"],
             "providers": ["uber", "ola", "rapido"],
             "experiment_type": "baseline",
-            "demand_multiplier": 1.0,
         }
         r1 = self.client.post("/api/research/experiments", json=valid_payload)
         self.assertEqual(r1.status_code, 201)
@@ -260,7 +271,7 @@ class Milestone9ResearchTestCase(unittest.TestCase):
             distance_km=6.2,
             duration_minutes=18.0,
             route_name="Janpath Rd",
-            simulation={"traffic": "heavy", "weather": "rainy", "demand_multiplier": 1.5, "is_stale": False},
+            simulation={"traffic": "heavy", "weather": "rainy", "is_stale": False},
         )
         j2 = _save_sample_journey(
             self.client,
@@ -291,7 +302,6 @@ class Milestone9ResearchTestCase(unittest.TestCase):
                     "vehicles": ["bike", "cab"],
                     "providers": ["uber", "ola", "rapido"],
                     "experiment_type": "baseline",
-                    "demand_multiplier": 1.0,
                     "execute": True,
                 },
             )
@@ -303,7 +313,7 @@ class Milestone9ResearchTestCase(unittest.TestCase):
             self.assertEqual(len(base_exp["recommendations"]), 4)
 
             # Verify FareService & RecommendationService consistency on first group (j1, bike)
-            expected_fare = self.fare_service.calculate_fare("uber", "bike", 6.2, 18.0, 1.0)
+            expected_fare = self.fare_service.calculate_fare("uber", "bike", 6.2, 18.0)
             row_j1_uber_bike = next(
                 r
                 for r in base_exp["results"]
@@ -323,7 +333,6 @@ class Milestone9ResearchTestCase(unittest.TestCase):
                     {"route_index": 1, "route_name": "Janpath Rd Alt", "distance_km": 7.7, "duration_minutes": 16.5},
                 ],
                 vehicle="bike",
-                demand_multiplier=1.0,
             )
             j1_bike_rec = next(
                 rc for rc in base_exp["recommendations"] if rc["journey_id"] == j1 and rc["vehicle"] == "bike"
@@ -335,14 +344,13 @@ class Milestone9ResearchTestCase(unittest.TestCase):
             sim_resp = self.client.post(
                 "/api/research/experiments",
                 json={
-                    "experiment_name": "Heavy Rainy Surge",
+                    "experiment_name": "Heavy Rainy Study",
                     "journey_ids": [j1, j2],
                     "vehicles": ["auto", "cab"],
                     "providers": ["uber", "rapido"],
                     "experiment_type": "simulated",
                     "traffic": "heavy",
                     "weather": "rainy",
-                    "demand_multiplier": 1.5,
                     "execute": True,
                 },
             )
@@ -359,7 +367,6 @@ class Milestone9ResearchTestCase(unittest.TestCase):
                 vehicle="cab",
                 traffic="heavy",
                 weather="rainy",
-                demand_multiplier=1.5,
                 selected_route_index=0,
             )
             sim_row_j1_cab_uber = next(
@@ -561,7 +568,7 @@ class Milestone9ResearchTestCase(unittest.TestCase):
             duration_minutes=30.0,
         )
 
-        # Run 1 baseline experiment (1.0x) and 1 simulated experiment (heavy+rainy, 1.5x)
+        # Run 1 baseline experiment and 1 simulated experiment (heavy+rainy)
         self.client.post(
             "/api/research/experiments",
             json={
@@ -570,7 +577,6 @@ class Milestone9ResearchTestCase(unittest.TestCase):
                 "vehicles": ["cab"],
                 "providers": ["uber", "ola", "rapido"],
                 "experiment_type": "baseline",
-                "demand_multiplier": 1.0,
                 "execute": True,
             },
         )
@@ -584,7 +590,6 @@ class Milestone9ResearchTestCase(unittest.TestCase):
                 "experiment_type": "simulated",
                 "traffic": "heavy",
                 "weather": "rainy",
-                "demand_multiplier": 1.5,
                 "execute": True,
             },
         )
@@ -604,7 +609,7 @@ class Milestone9ResearchTestCase(unittest.TestCase):
             v for v in ana["baseline_analysis"]["by_vehicle"] if v["vehicle"] == "cab"
         )
         base_uber = next(p for p in base_cab["providers"] if p["provider"] == "uber")
-        expected_base_uber = self.fare_service.calculate_fare("uber", "cab", 12.0, 30.0, 1.0)["estimated_fare"]
+        expected_base_uber = self.fare_service.calculate_fare("uber", "cab", 12.0, 30.0)["estimated_fare"]
         self.assertAlmostEqual(base_uber["average_fare"], expected_base_uber, places=2)
 
         # Simulated metrics reflect 30.0 -> 51.8 min (+21.8 min, +72.7%)
@@ -640,7 +645,6 @@ class Milestone9ResearchTestCase(unittest.TestCase):
                 "experiment_type": "simulated",
                 "traffic": "moderate",
                 "weather": "clear",
-                "demand_multiplier": 1.25,
                 "execute": True,
             },
         )
@@ -756,9 +760,6 @@ const elements = {{
   }}),
   'res-traffic-select': makeElement('res-traffic-select', {{ value: 'heavy' }}),
   'res-weather-select': makeElement('res-weather-select', {{ value: 'rainy' }}),
-  'res-demand-range': makeElement('res-demand-range', {{ value: '1.5' }}),
-  'res-demand-input': makeElement('res-demand-input', {{ value: '1.5' }}),
-  'res-demand-badge': makeElement('res-demand-badge'),
   'res-config-summary': makeElement('res-config-summary'),
   'res-config-feedback': makeElement('res-config-feedback', {{ hidden: true }}),
   'res-create-btn': makeElement('res-create-btn'),
@@ -832,13 +833,13 @@ const sandbox = {{
           status: 'success',
           experiment_id: 1,
           experiment: {{
-            id: 1, experiment_name: 'JS Test Exp', experiment_type: 'simulated', status: 'completed',
+            experiment_type: 'simulated', status: 'completed',
             journeys_count: 1, vehicle_names: ['Cab'], providers: ['uber', 'rapido'],
-            traffic_condition: 'heavy', weather_condition: 'rainy', demand_multiplier: 1.5,
+            traffic_condition: 'heavy', weather_condition: 'rainy',
             run_count: 1, fare_model_version: 'm4-illustrative-v1',
             execution_summary: {{ ineligible_combinations: [] }},
             recommendations: [{{ journey_id: 10, vehicle_name: 'Cab', cheapest: {{ provider_name: 'Rapido', estimated_fare: 200 }}, fastest: {{ route_name: 'Janpath', duration_minutes: 25.9 }}, best_overall: {{ provider_name: 'Rapido', scores: {{ weighted_score: 0.0 }} }} }}],
-            results: [{{ source_journey_id: 10, pickup_name: 'CP', destination_name: 'IG', vehicle_name: 'Cab', provider_model_label: 'Uber-inspired Pricing Model', distance_km: 5.0, baseline_duration_minutes: 15.0, simulated_duration_minutes: 25.9, traffic_condition: 'heavy', weather_condition: 'rainy', demand_multiplier: 1.5, base_fare: 50, distance_charge: 60, time_charge: 51.8, demand_adjustment: 80.9, final_fare: 242.7 }}],
+            results: [{{ source_journey_id: 10, pickup_name: 'CP', destination_name: 'IG', vehicle_name: 'Cab', provider_model_label: 'Uber-inspired Pricing Model', distance_km: 5.0, baseline_duration_minutes: 15.0, simulated_duration_minutes: 25.9, traffic_condition: 'heavy', weather_condition: 'rainy', base_fare: 50, distance_charge: 60, time_charge: 51.8, final_fare: 161.8 }}],
           }},
         }}),
       }};
@@ -848,7 +849,7 @@ const sandbox = {{
         ok: true, status: 200,
         json: async () => ({{
           status: 'success',
-          experiments: [{{ id: 1, experiment_name: 'JS Test Exp', experiment_type: 'simulated', status: 'completed', journeys_count: 1, vehicle_names: ['Cab'], result_count: 1, traffic_condition: 'heavy', weather_condition: 'rainy', demand_multiplier: 1.5, run_count: 1 }}],
+          experiments: [{{ id: 1, experiment_name: 'JS Test Exp', experiment_type: 'simulated', status: 'completed', journeys_count: 1, vehicle_names: ['Cab'], result_count: 1, traffic_condition: 'heavy', weather_condition: 'rainy', run_count: 1 }}],
         }}),
       }};
     }}
@@ -863,7 +864,6 @@ const sandbox = {{
             has_data: true, sample_count: 1, experiment_count: 1,
             duration_impact: {{ average_baseline_duration_minutes: 15.0, average_simulated_duration_minutes: 25.9, average_additional_delay_minutes: 10.9, average_delay_percentage: 72.7 }},
             by_traffic_condition: [{{ condition: 'heavy', label: 'Heavy', has_data: true, sample_count: 1, average_baseline_duration_minutes: 15.0, average_simulated_duration_minutes: 25.9 }}],
-            by_demand_multiplier: [{{ demand_multiplier: 1.5, label: '1.50x', sample_count: 1 }}],
           }},
         }}),
       }};
@@ -880,16 +880,20 @@ vm.runInNewContext(appCode, sandbox);
   if (elements['res-experiments-list'].children.length !== 1) throw new Error('Expected 1 experiment card');
   if (chartInstances.length !== 1) throw new Error('Expected simulated Chart.js instance');
 
-  // Switching to baseline must lock traffic, weather, and demand to 1.0x
+  // Switching to baseline must lock traffic and weather to baseline
   radioType = 'baseline';
   radioListeners.forEach((fn) => fn());
-  if (!elements['res-demand-input'].disabled || elements['res-demand-input'].value !== '1') {{
-    throw new Error('Expected baseline mode to lock demand_multiplier at 1.0');
+  if (!elements['res-traffic-select'].disabled || elements['res-traffic-select'].value !== 'normal') {{
+    throw new Error('Expected baseline mode to lock traffic at normal');
+  }}
+  if (!elements['res-weather-select'].disabled || elements['res-weather-select'].value !== 'clear') {{
+    throw new Error('Expected baseline mode to lock weather at clear');
   }}
   radioType = 'simulated';
   radioListeners.forEach((fn) => fn());
-  if (elements['res-demand-input'].disabled) throw new Error('Expected simulated mode to unlock demand');
-  elements['res-demand-input'].value = '1.5';
+  if (elements['res-traffic-select'].disabled || elements['res-weather-select'].disabled) {{
+    throw new Error('Expected simulated mode to unlock traffic and weather');
+  }}
 
   elements['res-config-form'].dispatchEvent({{ type: 'submit', preventDefault() {{}} }});
   await new Promise(r => setTimeout(r, 40));

@@ -9,7 +9,7 @@ import sqlite3
 from threading import RLock
 from typing import Iterator
 
-CURRENT_SCHEMA_VERSION = 3
+CURRENT_SCHEMA_VERSION = 4
 
 _SCHEMA_V1_STATEMENTS: tuple[str, ...] = (
     """
@@ -29,7 +29,6 @@ _SCHEMA_V1_STATEMENTS: tuple[str, ...] = (
         distance_km REAL NOT NULL,
         baseline_duration_minutes REAL NOT NULL,
         selected_vehicle TEXT NOT NULL,
-        demand_multiplier REAL NOT NULL DEFAULT 1.0,
         fare_model_version TEXT NOT NULL,
         cheapest_summary_json TEXT NOT NULL,
         fastest_summary_json TEXT NOT NULL,
@@ -53,8 +52,6 @@ _SCHEMA_V1_STATEMENTS: tuple[str, ...] = (
         minimum_fare REAL NOT NULL,
         minimum_fare_applied INTEGER NOT NULL DEFAULT 0,
         minimum_fare_adjustment REAL NOT NULL DEFAULT 0.0,
-        demand_multiplier REAL NOT NULL DEFAULT 1.0,
-        demand_adjustment REAL NOT NULL DEFAULT 0.0,
         additional_fixed_charges REAL NOT NULL DEFAULT 0.0,
         final_fare REAL NOT NULL,
         FOREIGN KEY (journey_id) REFERENCES journeys(id) ON DELETE CASCADE
@@ -68,7 +65,6 @@ _SCHEMA_V1_STATEMENTS: tuple[str, ...] = (
         weather_condition TEXT NOT NULL,
         traffic_multiplier REAL NOT NULL,
         weather_multiplier REAL NOT NULL,
-        demand_multiplier REAL NOT NULL,
         baseline_duration_minutes REAL NOT NULL,
         simulated_duration_minutes REAL NOT NULL,
         additional_delay_minutes REAL NOT NULL,
@@ -91,8 +87,6 @@ _SCHEMA_V1_STATEMENTS: tuple[str, ...] = (
         distance_charge REAL NOT NULL,
         time_charge REAL NOT NULL,
         minimum_fare_adjustment REAL NOT NULL DEFAULT 0.0,
-        demand_multiplier REAL NOT NULL DEFAULT 1.0,
-        demand_adjustment REAL NOT NULL DEFAULT 0.0,
         additional_fixed_charges REAL NOT NULL DEFAULT 0.0,
         final_fare REAL NOT NULL,
         breakdown_json TEXT NOT NULL,
@@ -123,7 +117,6 @@ _SCHEMA_V2_STATEMENTS: tuple[str, ...] = (
         weather_condition TEXT NOT NULL DEFAULT 'clear',
         traffic_multiplier REAL NOT NULL DEFAULT 1.0,
         weather_multiplier REAL NOT NULL DEFAULT 1.0,
-        demand_multiplier REAL NOT NULL DEFAULT 1.0,
         app_version TEXT NOT NULL,
         fare_model_version TEXT NOT NULL,
         assumptions_json TEXT NOT NULL,
@@ -155,14 +148,12 @@ _SCHEMA_V2_STATEMENTS: tuple[str, ...] = (
         simulated_duration_minutes REAL,
         traffic_condition TEXT NOT NULL,
         weather_condition TEXT NOT NULL,
-        demand_multiplier REAL NOT NULL,
         base_fare REAL NOT NULL,
         distance_charge REAL NOT NULL,
         time_charge REAL NOT NULL,
         minimum_fare REAL NOT NULL,
         minimum_fare_applied INTEGER NOT NULL DEFAULT 0,
         minimum_fare_adjustment REAL NOT NULL DEFAULT 0.0,
-        demand_adjustment REAL NOT NULL DEFAULT 0.0,
         additional_fixed_charges REAL NOT NULL DEFAULT 0.0,
         final_fare REAL NOT NULL,
         breakdown_json TEXT NOT NULL,
@@ -289,6 +280,38 @@ class DatabaseManager:
                     (3, "feedback_submissions", datetime.now(timezone.utc).isoformat()),
                 )
                 current_version = 3
+
+            if current_version < 4:
+                legacy_columns: tuple[tuple[str, tuple[str, ...]], ...] = (
+                    ("journeys", ("demand_multiplier",)),
+                    ("fare_results", ("demand_multiplier", "demand_adjustment")),
+                    ("simulation_scenarios", ("demand_multiplier",)),
+                    ("scenario_fare_results", ("demand_multiplier", "demand_adjustment")),
+                    ("research_experiments", ("demand_multiplier",)),
+                    ("research_experiment_results", ("demand_multiplier", "demand_adjustment")),
+                )
+                existing_tables = {
+                    r[0]
+                    for r in conn.execute(
+                        "SELECT name FROM sqlite_master WHERE type = 'table'"
+                    ).fetchall()
+                }
+                for table_name, cols_to_drop in legacy_columns:
+                    if table_name not in existing_tables:
+                        continue
+                    present_cols = {
+                        r[1]
+                        for r in conn.execute(f"PRAGMA table_info({table_name})").fetchall()
+                    }
+                    for col_name in cols_to_drop:
+                        if col_name in present_cols:
+                            conn.execute(f"ALTER TABLE {table_name} DROP COLUMN {col_name}")
+
+                conn.execute(
+                    "INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)",
+                    (4, "remove_demand_multiplier", datetime.now(timezone.utc).isoformat()),
+                )
+                current_version = 4
 
         return current_version
 

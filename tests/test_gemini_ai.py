@@ -34,7 +34,6 @@ def _sample_comparison_context(*, include_simulation: bool = True, is_demo: bool
         "distance_km": 4.87,
         "duration_minutes": 15.3,
         "vehicle": "cab",
-        "demand_multiplier": 1.0,
         "providers": [
             {
                 "provider": "uber",
@@ -48,7 +47,6 @@ def _sample_comparison_context(*, include_simulation: bool = True, is_demo: bool
                     "distance_charge": 58.44,
                     "time_charge": 30.6,
                     "minimum_fare_applied": False,
-                    "demand_multiplier": 1.0,
                     "final_fare": 139.04,
                 },
             },
@@ -64,7 +62,6 @@ def _sample_comparison_context(*, include_simulation: bool = True, is_demo: bool
                     "distance_charge": 56.01,
                     "time_charge": 27.54,
                     "minimum_fare_applied": False,
-                    "demand_multiplier": 1.0,
                     "final_fare": 123.55,
                 },
             },
@@ -97,7 +94,6 @@ def _sample_comparison_context(*, include_simulation: bool = True, is_demo: bool
         ctx["simulation"] = {
             "traffic_condition": "Heavy",
             "weather_condition": "Rainy",
-            "demand_multiplier": 1.5,
             "baseline_duration_minutes": 15.3,
             "simulated_duration_minutes": 26.4,
             "additional_delay_minutes": 11.1,
@@ -134,7 +130,7 @@ class GeminiBackendUnitAndApiTestCase(unittest.TestCase):
         # Core RideCompare comparison endpoint remains completely unaffected
         cmp_resp = client.post(
             "/api/compare",
-            json={"distance_km": 6.5, "duration_minutes": 18, "vehicle": "cab", "demand_multiplier": 1.0},
+            json={"distance_km": 6.5, "duration_minutes": 18, "vehicle": "cab"},
         )
         self.assertEqual(cmp_resp.status_code, 200)
         self.assertEqual(cmp_resp.get_json()["status"], "success")
@@ -204,6 +200,9 @@ class GeminiBackendUnitAndApiTestCase(unittest.TestCase):
         self.assertEqual(call_kwargs["headers"]["x-goog-api-key"], secret_key)
         self.assertGreater(call_kwargs["timeout"], 0)
         self.assertEqual(call_kwargs["json"]["generationConfig"]["responseMimeType"], "application/json")
+        # Demand multiplier fields must not be forwarded to Gemini context
+        req_text = json.dumps(call_kwargs["json"])
+        self.assertNotIn("demand_multiplier", req_text)
 
     def test_invalid_malformed_gemini_response_timeout_and_rate_limit_errors(self) -> None:
         secret_key = "fake-gemini-key-secret-xyz987"
@@ -451,7 +450,6 @@ vm.runInNewContext(code, sandbox);
     distance_km: 4.87,
     duration_minutes: 10.2,
     vehicle: 'bike',
-    demand_multiplier: 1.0,
     providers: [{{ provider: 'rapido', estimated_fare: 42.51 }}],
   }});
   sandbox.window.syncRideCompareAiContext();

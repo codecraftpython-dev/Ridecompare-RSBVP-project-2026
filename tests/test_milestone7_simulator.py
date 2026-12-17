@@ -64,7 +64,6 @@ class SimulationServiceUnitTestCase(unittest.TestCase):
             vehicle="cab",
             traffic="normal",
             weather="clear",
-            demand_multiplier=1.0,
         )
         self.assertTrue(res["scenario"]["is_baseline"])
         self.assertEqual(res["simulated_journey"]["active_route"]["duration_minutes"], 20.0)
@@ -77,7 +76,6 @@ class SimulationServiceUnitTestCase(unittest.TestCase):
             vehicle="cab",
             traffic="moderate",
             weather="clear",
-            demand_multiplier=1.0,
         )
         self.assertEqual(res["multipliers"]["traffic_multiplier"], 1.2)
         self.assertEqual(res["simulated_journey"]["active_route"]["duration_minutes"], 24.0)
@@ -90,7 +88,6 @@ class SimulationServiceUnitTestCase(unittest.TestCase):
             vehicle="cab",
             traffic="heavy",
             weather="clear",
-            demand_multiplier=1.0,
         )
         self.assertEqual(res["multipliers"]["traffic_multiplier"], 1.5)
         self.assertEqual(res["simulated_journey"]["active_route"]["duration_minutes"], 30.0)
@@ -103,7 +100,6 @@ class SimulationServiceUnitTestCase(unittest.TestCase):
             vehicle="cab",
             traffic="normal",
             weather="rainy",
-            demand_multiplier=1.0,
         )
         self.assertEqual(res["multipliers"]["weather_multiplier"], 1.15)
         self.assertEqual(res["simulated_journey"]["active_route"]["duration_minutes"], 23.0)
@@ -117,7 +113,6 @@ class SimulationServiceUnitTestCase(unittest.TestCase):
             vehicle="cab",
             traffic="heavy",
             weather="rainy",
-            demand_multiplier=1.0,
         )
         self.assertAlmostEqual(res["multipliers"]["combined_duration_multiplier"], 1.725, places=4)
         self.assertEqual(res["simulated_journey"]["active_route"]["duration_minutes"], 34.5)
@@ -130,7 +125,6 @@ class SimulationServiceUnitTestCase(unittest.TestCase):
             vehicle="auto",
             traffic="heavy",
             weather="rainy",
-            demand_multiplier=1.5,
         )
         for idx, sim_route in enumerate(res["simulated_journey"]["routes"]):
             self.assertEqual(sim_route["distance_km"], self.sample_routes[idx]["distance_km"])
@@ -145,7 +139,6 @@ class SimulationServiceUnitTestCase(unittest.TestCase):
             vehicle="bike",
             traffic="moderate",
             weather="rainy",
-            demand_multiplier=1.0,
         )
         # Route 0: 20.0 * 1.20 * 1.15 = 27.6 -> +7.6 min, +38.0%
         r0 = res["simulated_journey"]["routes"][0]
@@ -166,7 +159,6 @@ class SimulationServiceUnitTestCase(unittest.TestCase):
             vehicle="bike",
             traffic="heavy",
             weather="rainy",
-            demand_multiplier=1.0,
         )
         self.assertEqual(res["simulated_journey"]["active_route"]["duration_minutes"], 0.0)
         self.assertEqual(res["additional_delay_minutes"], 0.0)
@@ -188,25 +180,18 @@ class SimulationServiceUnitTestCase(unittest.TestCase):
                 with self.assertRaises(SimulationValidationError):
                     self.service.simulate(self.sample_routes, bad_vehicle)
 
-        for bad_demand in (0.8, 2.5, "high", True):
-            with self.subTest(demand=bad_demand):
-                with self.assertRaises(SimulationValidationError):
-                    self.service.simulate(self.sample_routes, "bike", demand_multiplier=bad_demand)
-
-    def test_15_16_17_18_19_20_fares_demand_once_all_routes_and_recommendations(self) -> None:
+    def test_15_16_17_18_19_20_fares_all_routes_and_recommendations(self) -> None:
         # Route 0: 10 km, 20 min baseline
         # Heavy + Rainy -> simulated duration = 34.5 min
-        # Cab Uber: Base=50, 10*12=120, 34.5*2=69 -> Raw=239.00
-        # With demand=1.2 -> 239.00 * 1.2 = 286.80 (applied exactly once!)
+        # Cab Uber: Base=50, 10*12=120, 34.5*2=69 -> Final=239.00
         res = self.service.simulate(
             routes=self.sample_routes,
             vehicle="cab",
             traffic="heavy",
             weather="rainy",
-            demand_multiplier=1.2,
         )
 
-        # 20. Baseline results remain unchanged (Normal/Clear/1.0x)
+        # 20. Baseline results remain unchanged (Normal/Clear)
         base_uber_r0 = next(
             x
             for x in res["baseline_fare_results"]["active_route"]
@@ -214,10 +199,10 @@ class SimulationServiceUnitTestCase(unittest.TestCase):
         )
         # Baseline Uber Cab: 50 + 120 + 40 = 210.00
         self.assertEqual(base_uber_r0["estimated_fare"], 210.0)
-        self.assertEqual(base_uber_r0["breakdown"]["demand_multiplier"], 1.0)
+        self.assertNotIn("demand_multiplier", base_uber_r0["breakdown"])
         self.assertEqual(res["baseline_recommendations"]["fastest"]["duration_minutes"], 18.0)
 
-        # 15 & 16. Simulated fare uses 34.5 min and applies 1.2x exactly once
+        # 15 & 16. Simulated fare uses 34.5 min
         sim_uber_r0 = next(
             x
             for x in res["simulated_fare_results"]["active_route"]
@@ -225,9 +210,9 @@ class SimulationServiceUnitTestCase(unittest.TestCase):
         )
         self.assertEqual(sim_uber_r0["duration_minutes"], 34.5)
         self.assertEqual(sim_uber_r0["breakdown"]["time_charge"], 69.0)
-        self.assertEqual(sim_uber_r0["breakdown"]["fare_before_demand"], 239.0)
-        self.assertEqual(sim_uber_r0["breakdown"]["demand_multiplier"], 1.2)
-        self.assertEqual(sim_uber_r0["estimated_fare"], 286.8)
+        self.assertEqual(sim_uber_r0["breakdown"]["fare_after_minimum"], 239.0)
+        self.assertNotIn("demand_multiplier", sim_uber_r0["breakdown"])
+        self.assertEqual(sim_uber_r0["estimated_fare"], 239.0)
 
         # 17 & 18. All 3 providers across all routes, plus 9 combinations per route
         self.assertEqual(len(res["simulated_fare_results"]["for_selected_vehicle"]), 6)
@@ -240,7 +225,7 @@ class SimulationServiceUnitTestCase(unittest.TestCase):
         sim_rec = res["simulated_recommendations"]
         self.assertEqual(sim_rec["fastest"]["route_index"], 1)
         self.assertEqual(sim_rec["fastest"]["duration_minutes"], 31.1)
-        self.assertEqual(sim_rec["cheapest"]["estimated_fare"], 260.52)  # Rapido Cab R0: (40+115+34.5*1.8=217.1)*1.2=260.52
+        self.assertEqual(sim_rec["cheapest"]["estimated_fare"], 217.1)  # Rapido Cab R0: 40+115+34.5*1.8=217.1
         self.assertIn("scores", sim_rec["best_overall"])
 
 
@@ -266,7 +251,6 @@ class SimulationApiAndFrontendTestCase(unittest.TestCase):
                 "vehicle": "cab",
                 "traffic": "heavy",
                 "weather": "rainy",
-                "demand_multiplier": 1.2,
                 "selected_route_index": 0,
             },
         )
@@ -303,7 +287,6 @@ class SimulationApiAndFrontendTestCase(unittest.TestCase):
             {"routes": [{"distance_km": 5, "duration_minutes": 10}], "vehicle": "invalid"},
             {"routes": [{"distance_km": 5, "duration_minutes": 10}], "vehicle": "cab", "traffic": "tornado"},
             {"routes": [{"distance_km": 5, "duration_minutes": 10}], "vehicle": "cab", "weather": "fog"},
-            {"routes": [{"distance_km": 5, "duration_minutes": 10}], "vehicle": "cab", "demand_multiplier": 2.5},
             {"routes": [{"distance_km": 5, "duration_minutes": 10}], "vehicle": "cab", "selected_route_index": 99},
         ):
             bad_resp = self.client.post("/api/simulate", json=bad_payload)
@@ -322,14 +305,14 @@ class SimulationApiAndFrontendTestCase(unittest.TestCase):
         ]
         sim_heavy = {
             "status": "success",
-            **sim_svc.simulate(routes_data, "cab", "heavy", "rainy", 1.5),
+            **sim_svc.simulate(routes_data, "cab", "heavy", "rainy"),
         }
         sim_baseline = {
             "status": "success",
-            **sim_svc.simulate(routes_data, "cab", "normal", "clear", 1.0),
+            **sim_svc.simulate(routes_data, "cab", "normal", "clear"),
         }
-        cmp_payload = {"status": "success", **fare_svc.calculate_all_combinations(10.0, 20.0, 1.0, "cab")}
-        rec_payload = {"status": "success", **rec_svc.recommend(routes_data, "cab", 1.0)}
+        cmp_payload = {"status": "success", **fare_svc.calculate_all_combinations(10.0, 20.0, "cab")}
+        rec_payload = {"status": "success", **rec_svc.recommend(routes_data, "cab")}
 
         app_js_path = Path(__file__).resolve().parent.parent / "ridecompare" / "static" / "js" / "app.js"
         harness = f"""
@@ -388,8 +371,7 @@ const elements = {{}};
   'pickup-input','destination-input','pickup-suggestions','destination-suggestions',
   'pickup-spinner','destination-spinner','pickup-status','destination-status',
   'swap-locations-btn','compare-submit-btn','compare-submit-label','form-feedback',
-  'demand-multiplier-range','demand-multiplier-input','demand-multiplier-badge',
-  'sim-traffic-select','sim-weather-select','sim-demand-readout','sim-status-banner',
+  'sim-traffic-select','sim-weather-select','sim-status-banner',
   'sim-run-btn','sim-run-label','sim-reset-btn',
   'simulator-results-panel','sim-results-subtitle','sim-results-badge','sim-feedback',
   'sim-results-body','sim-baseline-duration','sim-simulated-duration',
@@ -405,8 +387,6 @@ const elements = {{}};
   'rec-best-card','rec-best-badge','rec-best-title','rec-best-meta','rec-best-reason',
   'map-empty-overlay','map-loading-overlay','map-error-overlay','map-error-text','route-map'
 ].forEach(id => {{ elements[id] = makeEl(id); }});
-elements['demand-multiplier-range'].value = '1.0';
-elements['demand-multiplier-input'].value = '1.0';
 elements['sim-traffic-select'].value = 'normal';
 elements['sim-weather-select'].value = 'clear';
 elements['provider-cards-grid'].querySelector = () => null;
@@ -493,11 +473,9 @@ vm.runInNewContext(fs.readFileSync({json.dumps(str(app_js_path))}, 'utf8'), sand
   elements['compare-form'].dispatchEvent({{ type: 'submit', preventDefault() {{}} }});
   await new Promise(r => setTimeout(r, 70));
 
-  // Run Heavy + Rainy + 1.5x simulation
+  // Run Heavy + Rainy simulation
   elements['sim-traffic-select'].value = 'heavy';
   elements['sim-weather-select'].value = 'rainy';
-  elements['demand-multiplier-range'].value = '1.5';
-  elements['demand-multiplier-range'].dispatchEvent({{ type: 'input' }});
   elements['sim-run-btn'].dispatchEvent({{ type: 'click' }});
   await new Promise(r => setTimeout(r, 70));
 
@@ -514,13 +492,12 @@ vm.runInNewContext(fs.readFileSync({json.dumps(str(app_js_path))}, 'utf8'), sand
   if (!elements['simulator-results-panel'].classList.contains('sim-stale')) throw new Error('Expected stale state');
   if (elements['sim-status-banner'].hidden) throw new Error('Expected stale banner visible');
 
-  // Reset to Baseline restores Normal/Clear/1.0x and clears stale state
+  // Reset to Baseline restores Normal/Clear and clears stale state
   elements['sim-reset-btn'].dispatchEvent({{ type: 'click' }});
   await new Promise(r => setTimeout(r, 70));
 
   if (elements['sim-traffic-select'].value !== 'normal') throw new Error('Traffic not reset');
   if (elements['sim-weather-select'].value !== 'clear') throw new Error('Weather not reset');
-  if (elements['demand-multiplier-input'].value !== '1.0') throw new Error('Demand not reset');
   if (elements['sim-additional-delay'].textContent !== '+0 min') throw new Error('Baseline reset did not clear delay');
   if (elements['simulator-results-panel'].classList.contains('sim-stale')) throw new Error('Stale state not cleared on reset');
   console.log('MILESTONE7_UI_OK');

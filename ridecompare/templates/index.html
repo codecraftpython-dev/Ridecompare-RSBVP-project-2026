@@ -138,7 +138,7 @@
       <div class="visual-step-media">
         <img
           src="{{ url_for('static', filename='images/step-3-simulate.svg') }}"
-          alt="Illustration showing traffic, weather, and demand scenario sliders"
+          alt="Illustration showing traffic and weather scenario sliders"
           loading="lazy"
         >
         <span class="step-badge-pill pill-amber">Step 03</span>
@@ -242,7 +242,7 @@
         <span class="why-icon why-icon-blue" aria-hidden="true">01</span>
         <div>
           <h3>No Guessing Behind Total Prices</h3>
-          <p>See Base Fare, Distance Charge, Time Charge, Minimum Fare floor, and Demand multiplier individually instead of a single opaque number.</p>
+          <p>See Base Fare, Distance Charge, Time Charge, Minimum Fare floor, and Fixed Charges individually instead of a single opaque number.</p>
         </div>
       </article>
       <article class="why-benefit-item">
@@ -256,7 +256,7 @@
         <span class="why-icon why-icon-coral" aria-hidden="true">03</span>
         <div>
           <h3>Traffic &amp; Rain Stress-Testing</h3>
-          <p>Preview illustrative Moderate or Heavy congestion and Rainy delays on your exact road route before demand spikes catch you off guard.</p>
+          <p>Preview illustrative Moderate or Heavy congestion and Rainy delays on your exact road route before stepping out.</p>
         </div>
       </article>
     </div>
@@ -398,7 +398,7 @@
       {% if demo_mode_available %}
       <div id="demo-corridor-panel" class="demo-corridor-panel" hidden>
         <div class="form-field">
-          <div class="demand-header">
+          <div class="field-header-row">
             <label for="demo-journey-select" class="field-label">Curated Demo Corridor</label>
             <span class="badge badge-warning">Sample Data Only</span>
           </div>
@@ -432,36 +432,6 @@
         </div>
       </fieldset>
 
-      <div class="form-field demand-field">
-        <div class="demand-header">
-          <label for="demand-multiplier-input" class="field-label">Demand Multiplier</label>
-          <span id="demand-multiplier-badge" class="badge badge-info">1.0x</span>
-        </div>
-        <div class="demand-controls">
-          <input
-            id="demand-multiplier-range"
-            type="range"
-            min="1.0"
-            max="2.0"
-            step="0.1"
-            value="1.0"
-            aria-label="Demand multiplier slider"
-          >
-          <input
-            id="demand-multiplier-input"
-            name="demand_multiplier"
-            type="number"
-            class="text-input demand-number-input"
-            min="1.0"
-            max="2.0"
-            step="0.1"
-            value="1.0"
-            aria-describedby="demand-multiplier-hint"
-          >
-        </div>
-        <small id="demand-multiplier-hint" class="field-hint">Configurable model multiplier between 1.0 and 2.0 (default 1.0).</small>
-      </div>
-
       <div id="form-feedback" class="alert-box" role="status" aria-live="polite" hidden></div>
 
       {% if demo_mode_available %}
@@ -493,7 +463,7 @@
         <h3 id="simulator-controls-heading" class="subpanel-title">Dynamic Scenario Simulator</h3>
         <span class="badge badge-accent">Milestone 7</span>
       </div>
-      <p class="muted-text sim-caption">Model traffic congestion, weather, and demand scenarios against the Google route baseline.</p>
+      <p class="muted-text sim-caption">Model traffic congestion and weather scenarios against the Google route baseline.</p>
 
       <div class="sim-controls-grid">
         <div class="form-field">
@@ -513,11 +483,6 @@
             {% endfor %}
           </select>
         </div>
-      </div>
-
-      <div class="sim-demand-summary">
-        <span>Active Demand Multiplier:</span>
-        <strong id="sim-demand-readout">1.0x</strong>
       </div>
 
       <div id="sim-status-banner" class="alert-box" role="status" aria-live="polite" hidden></div>
@@ -702,7 +667,6 @@
                 <th>Distance</th>
                 <th>Time</th>
                 <th>Min Adj.</th>
-                <th>Demand Adj.</th>
                 <th>Fixed</th>
                 <th>Final Est. Fare</th>
               </tr>
@@ -762,7 +726,7 @@
 
         <div class="ai-insights-bottom-grid">
           <div class="ai-note-card">
-            <span class="ai-card-kicker">Traffic, Weather &amp; Demand Observation</span>
+            <span class="ai-card-kicker">Traffic &amp; Weather Observation</span>
             <p id="ai-insight-simulation" class="ai-card-text"></p>
           </div>
           <div class="ai-note-card ai-note-takeaway">
@@ -782,7 +746,7 @@
       <div class="panel-header">
         <div>
           <h2 id="simulator-results-heading" class="panel-title">Scenario Simulation Comparison</h2>
-          <p id="sim-results-subtitle" class="panel-subtitle">Select traffic, weather, and demand conditions and click Run Simulation to compare against baseline.</p>
+          <p id="sim-results-subtitle" class="panel-subtitle">Select traffic and weather conditions and click Run Simulation to compare against baseline.</p>
         </div>
         <span id="sim-results-badge" class="badge badge-neutral">Awaiting Scenario</span>
       </div>
@@ -823,7 +787,7 @@
                 <tr>
                   <th>Provider Model</th>
                   <th>Vehicle</th>
-                  <th>Baseline Fare (1.0x)</th>
+                  <th>Baseline Fare</th>
                   <th>Simulated Fare</th>
                   <th>Fare Difference</th>
                 </tr>
@@ -866,7 +830,7 @@
       <span class="section-eyebrow eyebrow-teal">Built for Clarity &amp; Study</span>
       <h2 id="simple-model-heading" class="section-heading">How Fare Estimates Are Calculated</h2>
       <p>
-        Instead of scraping live apps, RideCompare uses a clean mathematical pricing formula built around four everyday parts: a starting flag-fall charge, kilometres along the road route, estimated minutes in motion, and an optional demand multiplier from <strong>1.0x</strong> to <strong>2.0x</strong>.
+        Instead of scraping live apps, RideCompare uses a clean mathematical pricing formula built around three transparent parts: a starting base charge, kilometres along the road route, and estimated minutes in motion.
       </p>
       <p>
         Want to test how congestion or rain affects a batch of saved journeys? Open the Research Lab to run repeatable comparisons and download clean Excel-ready spreadsheets.
@@ -887,7 +851,7 @@
         <div class="eq-pill"><span>Duration</span><small>min &times; rate</small></div>
       </div>
       <p class="equation-footnote">
-        Protected by a minimum-fare floor and scaled consistently when you test higher demand. All figures stay clearly labelled in INR as model estimates.
+        Protected by a minimum-fare floor and computed consistently using fixed-precision decimal arithmetic. All figures stay clearly labelled in INR as model estimates.
       </p>
     </div>
   </div>

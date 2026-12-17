@@ -397,7 +397,6 @@ def compare_fares():
     selected_vehicle = payload.get("vehicle")
     if selected_vehicle is None and "vehicle_category" in payload:
         selected_vehicle = payload.get("vehicle_category")
-    demand_multiplier = payload.get("demand_multiplier")
 
     has_direct_metrics = "distance_km" in payload or "duration_minutes" in payload
     has_route_metrics = raw_route is not None and (
@@ -484,7 +483,6 @@ def compare_fares():
         comparison = fare_service.calculate_all_combinations(
             distance_km=dist_dec,
             duration_minutes=dur_dec,
-            demand_multiplier=demand_multiplier,
             selected_vehicle=validated_vehicle,
         )
     except FeasibilityError as exc:
@@ -514,7 +512,6 @@ def compare_fares():
         "journey": {
             "distance_km": comparison["distance_km"],
             "duration_minutes": comparison["duration_minutes"],
-            "demand_multiplier": comparison["demand_multiplier"],
         },
         "combinations_count": len(eligible_results),
         "results": eligible_results,
@@ -541,7 +538,6 @@ def recommend_rides():
     vehicle = payload.get("vehicle")
     if vehicle is None and "vehicle_category" in payload:
         vehicle = payload.get("vehicle_category")
-    demand_multiplier = payload.get("demand_multiplier")
 
     routes_input = payload.get("routes")
     if routes_input is None and ("pickup" in payload or "destination" in payload):
@@ -608,7 +604,6 @@ def recommend_rides():
         result = recommendation_service.recommend(
             routes=eligible_routes,
             vehicle=validated_vehicle,
-            demand_multiplier=demand_multiplier,
         )
     except FeasibilityError as exc:
         return _api_error("Feasibility Error", str(exc), 400)
@@ -623,7 +618,7 @@ def recommend_rides():
 
 @api_bp.post("/simulate")
 def simulate_scenario():
-    """Simulate traffic, weather, and demand multiplier impacts on eligible routes and vehicles."""
+    """Simulate traffic and weather impacts on eligible routes and vehicles."""
     payload = request.get_json(silent=True)
     if not isinstance(payload, dict):
         return _api_error("Validation Error", "Request body must be a valid JSON object.", 400)
@@ -644,7 +639,6 @@ def simulate_scenario():
     if weather is None and "weather_condition" in payload:
         weather = payload.get("weather_condition")
 
-    demand_multiplier = payload.get("demand_multiplier")
     selected_route_index = payload.get("selected_route_index")
 
     routes_input = payload.get("routes")
@@ -724,7 +718,6 @@ def simulate_scenario():
             vehicle=validated_vehicle,
             traffic=traffic,
             weather=weather,
-            demand_multiplier=demand_multiplier,
             selected_route_index=active_idx,
         )
     except FeasibilityError as exc:
@@ -1066,7 +1059,6 @@ def compare_demo_journey():
         result = demo_service.compare_demo_journey(
             demo_id=payload.get("demo_id"),
             vehicle=vehicle,
-            demand_multiplier=payload.get("demand_multiplier"),
             route_index=route_index,
         )
     except DemoValidationError as exc:

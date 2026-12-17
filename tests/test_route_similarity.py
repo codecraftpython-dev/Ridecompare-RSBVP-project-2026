@@ -540,7 +540,7 @@ const sandbox = {{
         json: async () => ({{
           status: 'success',
           currency: 'INR',
-          journey: {{ distance_km: 231.7, duration_minutes: 271.0, demand_multiplier: 1.0 }},
+          journey: {{ distance_km: 231.7, duration_minutes: 271.0 }},
           results: [],
           by_vehicle: {{}},
         }}),

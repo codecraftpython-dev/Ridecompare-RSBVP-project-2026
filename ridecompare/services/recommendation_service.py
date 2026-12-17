@@ -122,12 +122,10 @@ class RecommendationService:
         self,
         routes: Any,
         vehicle: Any,
-        demand_multiplier: Any = None,
     ) -> dict[str, Any]:
         """Evaluate all provider-route combinations for one vehicle and return recommendations."""
         try:
             validated_vehicle = self.fare_service.validate_vehicle(vehicle)
-            validated_demand = self.fare_service.validate_demand_multiplier(demand_multiplier)
         except FareValidationError as exc:
             raise RecommendationValidationError(str(exc)) from exc
 
@@ -147,7 +145,6 @@ class RecommendationService:
                     vehicle=validated_vehicle,
                     distance_km=route["_distance_dec"],
                     duration_minutes=route["_duration_dec"],
-                    demand_multiplier=validated_demand,
                 )
                 candidate = {
                     "candidate_id": f"{provider_id}:{validated_vehicle}:route-{r_idx}",
@@ -233,7 +230,6 @@ class RecommendationService:
         return {
             "selected_vehicle": validated_vehicle,
             "vehicle_name": VEHICLE_METADATA[validated_vehicle],
-            "demand_multiplier": float(_q2(validated_demand)),
             "currency": CURRENCY_CODE,
             "currency_symbol": CURRENCY_SYMBOL,
             "disclaimer": ESTIMATION_DISCLAIMER,

@@ -8,11 +8,8 @@ from typing import Any
 from ridecompare.pricing_config import (
     CURRENCY_CODE,
     CURRENCY_SYMBOL,
-    DEFAULT_DEMAND_MULTIPLIER,
     ESTIMATION_DISCLAIMER,
     FareTariffProfile,
-    MAX_DEMAND_MULTIPLIER,
-    MIN_DEMAND_MULTIPLIER,
     PRICING_MODELS,
     PROVIDER_ORDER,
     VEHICLE_ORDER,
@@ -104,17 +101,6 @@ class FareService:
             raise FareValidationError("Invalid duration_minutes: duration cannot be negative.")
         return dec
 
-    def validate_demand_multiplier(self, demand_multiplier: Any = None) -> Decimal:
-        """Validate optional demand multiplier within [1.0, 2.0]."""
-        if demand_multiplier is None or (isinstance(demand_multiplier, str) and not demand_multiplier.strip()):
-            return DEFAULT_DEMAND_MULTIPLIER
-        dec = _parse_decimal(demand_multiplier, "demand_multiplier")
-        if dec < MIN_DEMAND_MULTIPLIER or dec > MAX_DEMAND_MULTIPLIER:
-            raise FareValidationError(
-                f"Invalid demand_multiplier {dec}: must be between {MIN_DEMAND_MULTIPLIER} and {MAX_DEMAND_MULTIPLIER}."
-            )
-        return dec
-
     def get_tariff(self, provider: Any, vehicle: Any) -> FareTariffProfile:
         """Look up centralized tariff profile for a validated provider and vehicle."""
         p_id = self.validate_provider(provider)
@@ -130,27 +116,23 @@ class FareService:
         vehicle: Any,
         distance_km: Any,
         duration_minutes: Any,
-        demand_multiplier: Any = None,
     ) -> dict[str, Any]:
         """Calculate a single provider-vehicle estimated fare with complete component breakdown."""
         tariff = self.get_tariff(provider, vehicle)
         dist = self.validate_distance_km(distance_km)
         dur = self.validate_duration_minutes(duration_minutes)
-        demand = self.validate_demand_multiplier(demand_multiplier)
 
-        return self._compute_from_validated(tariff, dist, dur, demand)
+        return self._compute_from_validated(tariff, dist, dur)
 
     def calculate_all_combinations(
         self,
         distance_km: Any,
         duration_minutes: Any,
-        demand_multiplier: Any = None,
         selected_vehicle: Any = None,
     ) -> dict[str, Any]:
         """Calculate estimated fares across all nine provider-category combinations."""
         dist = self.validate_distance_km(distance_km)
         dur = self.validate_duration_minutes(duration_minutes)
-        demand = self.validate_demand_multiplier(demand_multiplier)
         validated_vehicle = self.validate_vehicle(selected_vehicle) if selected_vehicle is not None else None
 
         estimates: list[dict[str, Any]] = []
@@ -160,7 +142,7 @@ class FareService:
         for vehicle_id in VEHICLE_ORDER:
             for provider_id in PROVIDER_ORDER:
                 tariff = self.get_tariff(provider_id, vehicle_id)
-                result = self._compute_from_validated(tariff, dist, dur, demand)
+                result = self._compute_from_validated(tariff, dist, dur)
                 estimates.append(result)
                 by_vehicle[vehicle_id].append(result)
                 by_provider[provider_id].append(result)
@@ -173,7 +155,6 @@ class FareService:
             "selected_vehicle": validated_vehicle,
             "distance_km": float(dist.quantize(_PAISA, rounding=ROUND_HALF_UP)),
             "duration_minutes": float(dur.quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)),
-            "demand_multiplier": float(demand.quantize(_PAISA, rounding=ROUND_HALF_UP)),
             "combinations_count": len(estimates),
             "results": estimates,
             "by_vehicle": by_vehicle,
@@ -185,7 +166,6 @@ class FareService:
         tariff: FareTariffProfile,
         dist: Decimal,
         dur: Decimal,
-        demand: Decimal,
     ) -> dict[str, Any]:
         """Apply the transparent mathematical fare formula to validated Decimal inputs."""
         base_fare = _round_currency(tariff.base_fare)
@@ -194,15 +174,12 @@ class FareService:
         raw_fare = _round_currency(base_fare + distance_charge + time_charge)
 
         minimum_fare = _round_currency(tariff.minimum_fare)
-        fare_before_demand = max(raw_fare, minimum_fare)
+        fare_after_minimum = max(raw_fare, minimum_fare)
         minimum_fare_applied = raw_fare < minimum_fare
-        minimum_fare_adjustment = _round_currency(fare_before_demand - raw_fare)
-
-        fare_after_demand = _round_currency(fare_before_demand * demand)
-        demand_adjustment = _round_currency(fare_after_demand - fare_before_demand)
+        minimum_fare_adjustment = _round_currency(fare_after_minimum - raw_fare)
 
         additional_fixed_charges = _round_currency(tariff.additional_fixed_charges)
-        final_fare = max(Decimal("0.00"), _round_currency(fare_after_demand + additional_fixed_charges))
+        final_fare = max(Decimal("0.00"), _round_currency(fare_after_minimum + additional_fixed_charges))
 
         return {
             "provider": tariff.provider_id,
@@ -228,10 +205,7 @@ class FareService:
                 "minimum_fare": float(minimum_fare),
                 "minimum_fare_applied": minimum_fare_applied,
                 "minimum_fare_adjustment": float(minimum_fare_adjustment),
-                "fare_before_demand": float(fare_before_demand),
-                "demand_multiplier": float(demand.quantize(_PAISA, rounding=ROUND_HALF_UP)),
-                "demand_adjustment": float(demand_adjustment),
-                "fare_after_demand": float(fare_after_demand),
+                "fare_after_minimum": float(fare_after_minimum),
                 "additional_fixed_charges": float(additional_fixed_charges),
                 "final_fare": float(final_fare),
             },

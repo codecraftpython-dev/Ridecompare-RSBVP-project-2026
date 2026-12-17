@@ -133,7 +133,6 @@ class DemoService:
         self,
         demo_id: Any,
         vehicle: Any,
-        demand_multiplier: Any = None,
         route_index: int = 0,
     ) -> dict[str, Any]:
         """Calculate fares and recommendations for a curated demo corridor without external APIs."""
@@ -163,7 +162,6 @@ class DemoService:
         active_route = all_routes[route_index]
         try:
             validated_vehicle = self.fare_service.validate_vehicle(vehicle)
-            validated_demand = self.fare_service.validate_demand_multiplier(demand_multiplier)
             self.feasibility_service.require_vehicle_eligible(
                 validated_vehicle,
                 active_route["distance_km"],
@@ -175,13 +173,11 @@ class DemoService:
             comparison = self.fare_service.calculate_all_combinations(
                 distance_km=active_route["distance_km"],
                 duration_minutes=active_route["duration_minutes"],
-                demand_multiplier=validated_demand,
                 selected_vehicle=validated_vehicle,
             )
             recommendations = self.recommendation_service.recommend(
                 routes=eligible_routes,
                 vehicle=validated_vehicle,
-                demand_multiplier=validated_demand,
             )
         except FeasibilityError as exc:
             raise DemoValidationError(str(exc)) from exc
@@ -220,7 +216,6 @@ class DemoService:
                 "journey": {
                     "distance_km": comparison["distance_km"],
                     "duration_minutes": comparison["duration_minutes"],
-                    "demand_multiplier": comparison["demand_multiplier"],
                 },
                 "combinations_count": len(eligible_results),
                 "results": eligible_results,

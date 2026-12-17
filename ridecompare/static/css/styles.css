@@ -1419,38 +1419,12 @@ code {
   color: var(--text-muted);
 }
 
-/* Demand Multiplier & Fare Breakdown (Milestone 4) */
-.demand-field {
-  background-color: var(--bg-muted);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-sm);
-  padding: 12px;
-}
-
-.demand-header {
+/* Shared Field Header Row & Fare Breakdown */
+.field-header-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-}
-
-.demand-controls {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.demand-controls input[type="range"] {
-  flex: 1;
-  accent-color: var(--accent-blue);
-  cursor: pointer;
-}
-
-.demand-number-input {
-  width: 78px;
-  padding: 7px 10px;
-  text-align: right;
-  font-weight: 600;
 }
 
 .fare-disclaimer-box {
@@ -1582,18 +1556,6 @@ code {
 .sim-select {
   padding-left: 12px;
   cursor: pointer;
-}
-
-.sim-demand-summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 0.82rem;
-  color: var(--text-secondary);
-  background-color: var(--bg-muted);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-sm);
-  padding: 8px 12px;
 }
 
 .sim-actions-row {
@@ -2419,7 +2381,7 @@ code {
 
 .res-scenario-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
   align-items: end;
 }

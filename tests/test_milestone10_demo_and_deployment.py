@@ -133,7 +133,7 @@ class Milestone10DemoAndDeploymentTestCase(unittest.TestCase):
         for vehicle_id in ("bike", "auto", "cab"):
             cmp_resp = self.client.post(
                 "/api/demo/compare",
-                json={"demo_id": "delhi-noida", "vehicle": vehicle_id, "demand_multiplier": 1.2},
+                json={"demo_id": "delhi-noida", "vehicle": vehicle_id},
             )
             self.assertEqual(cmp_resp.status_code, 200, msg=f"Vehicle {vehicle_id} should be eligible on delhi-noida")
             body = cmp_resp.get_json()
@@ -143,7 +143,7 @@ class Milestone10DemoAndDeploymentTestCase(unittest.TestCase):
             # Exact match with FareService
             primary = body["route"]
             expected_uber = self.fare_service.calculate_fare(
-                "uber", vehicle_id, primary["distance_km"], primary["duration_minutes"], 1.2
+                "uber", vehicle_id, primary["distance_km"], primary["duration_minutes"]
             )
             actual_uber = next(
                 item
@@ -170,7 +170,7 @@ class Milestone10DemoAndDeploymentTestCase(unittest.TestCase):
                     for idx, alt in enumerate(primary["alternatives"], start=1)
                 ],
             ]
-            expected_rec = self.rec_service.recommend(rec_routes, vehicle_id, 1.2)
+            expected_rec = self.rec_service.recommend(rec_routes, vehicle_id)
             self.assertEqual(
                 body["recommendations"]["best_overall"]["provider"],
                 expected_rec["best_overall"]["provider"],
@@ -221,7 +221,6 @@ class Milestone10DemoAndDeploymentTestCase(unittest.TestCase):
             ],
             "selected_route_index": 0,
             "vehicle": "cab",
-            "demand_multiplier": 1.0,
         }
 
         # Every variant with demo markers must be blocked by POST /api/history
@@ -341,9 +340,6 @@ const elements = {{
   'destination-suggestions': makeElement('destination-suggestions', {{ hidden: true }}),
   'destination-spinner': makeElement('destination-spinner', {{ hidden: true }}),
   'destination-status': makeElement('destination-status'),
-  'demand-multiplier-range': makeElement('demand-multiplier-range', {{ value: '1.0' }}),
-  'demand-multiplier-input': makeElement('demand-multiplier-input', {{ value: '1.0' }}),
-  'demand-multiplier-badge': makeElement('demand-multiplier-badge'),
   'form-feedback': makeElement('form-feedback', {{ hidden: true }}),
   'route-distance-value': makeElement('route-distance-value'),
   'route-duration-value': makeElement('route-duration-value'),
@@ -419,7 +415,7 @@ const sandbox = {{
     if (url === '/api/compare') {{
       return {{
         ok: true, status: 200,
-        json: async () => ({{ status: 'success', currency: 'INR', journey: {{ distance_km: 18.4, duration_minutes: 34.0, demand_multiplier: 1.0 }}, results: [], by_vehicle: {{ cab: [] }} }}),
+        json: async () => ({{ status: 'success', currency: 'INR', journey: {{ distance_km: 18.4, duration_minutes: 34.0 }}, results: [], by_vehicle: {{ cab: [] }} }}),
       }};
     }}
     if (url === '/api/recommend') {{

@@ -98,8 +98,7 @@ class HistoryService:
         routes: list[dict[str, Any]],
         selected_route_index: int,
         vehicle: str,
-        demand_multiplier: float,
-        sim_spec: tuple[str, str, float] | None,
+        sim_spec: tuple[str, str] | None,
     ) -> str:
         canonical = {
             "pickup": pickup_name.lower(),
@@ -115,7 +114,6 @@ class HistoryService:
             ],
             "selected_route_index": selected_route_index,
             "vehicle": vehicle,
-            "demand_multiplier": demand_multiplier,
             "simulation": sim_spec,
         }
         encoded = json.dumps(canonical, sort_keys=True, separators=(",", ":")).encode("utf-8")
@@ -182,9 +180,6 @@ class HistoryService:
 
         try:
             validated_vehicle = self.fare_service.validate_vehicle(vehicle_raw)
-            validated_demand = self.fare_service.validate_demand_multiplier(
-                payload.get("demand_multiplier")
-            )
         except FareValidationError as exc:
             raise HistoryValidationError(str(exc)) from exc
 
@@ -238,14 +233,12 @@ class HistoryService:
         baseline_compare = self.fare_service.calculate_all_combinations(
             distance_km=active_route["_distance_dec"],
             duration_minutes=active_route["_duration_dec"],
-            demand_multiplier=validated_demand,
             selected_vehicle=validated_vehicle,
         )
         try:
             baseline_recs = self.recommendation_service.recommend(
                 routes=eligible_rec_routes,
                 vehicle=validated_vehicle,
-                demand_multiplier=validated_demand,
             )
         except RecommendationValidationError as exc:
             raise HistoryValidationError(str(exc)) from exc
@@ -253,7 +246,7 @@ class HistoryService:
         # Optional associated simulation scenario (must be valid and non-stale)
         raw_sim = payload.get("simulation")
         sim_result: dict[str, Any] | None = None
-        sim_spec: tuple[str, str, float] | None = None
+        sim_spec: tuple[str, str] | None = None
         if raw_sim is not None:
             if not isinstance(raw_sim, dict):
                 raise HistoryValidationError("Parameter 'simulation' must be a JSON object.")
@@ -263,18 +256,12 @@ class HistoryService:
                 )
             sim_traffic = raw_sim.get("traffic") or raw_sim.get("traffic_condition")
             sim_weather = raw_sim.get("weather") or raw_sim.get("weather_condition")
-            sim_demand = (
-                raw_sim.get("demand_multiplier")
-                if "demand_multiplier" in raw_sim
-                else validated_demand
-            )
             try:
                 sim_result = self.simulation_service.simulate(
                     routes=eligible_rec_routes,
                     vehicle=validated_vehicle,
                     traffic=sim_traffic,
                     weather=sim_weather,
-                    demand_multiplier=sim_demand,
                     selected_route_index=selected_route_index,
                 )
             except SimulationValidationError as exc:
@@ -283,17 +270,14 @@ class HistoryService:
             sim_spec = (
                 sim_result["scenario"]["traffic"],
                 sim_result["scenario"]["weather"],
-                sim_result["scenario"]["demand_multiplier"],
             )
 
-        demand_float = float(validated_demand)
         fingerprint = self._build_fingerprint(
             pickup_name,
             dest_name,
             validated_routes,
             selected_route_index,
             validated_vehicle,
-            demand_float,
             sim_spec,
         )
 
@@ -345,10 +329,10 @@ class HistoryService:
                         pickup_lat, pickup_lon, destination_lat, destination_lon,
                         selected_route_index, route_name, routes_evaluated,
                         distance_km, baseline_duration_minutes,
-                        selected_vehicle, demand_multiplier, fare_model_version,
+                        selected_vehicle, fare_model_version,
                         cheapest_summary_json, fastest_summary_json, best_overall_summary_json,
                         routes_snapshot_json, created_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         submission_token,
@@ -365,7 +349,6 @@ class HistoryService:
                         active_route["distance_km"],
                         active_route["duration_minutes"],
                         validated_vehicle,
-                        demand_float,
                         FARE_MODEL_VERSION,
                         json.dumps(baseline_recs["cheapest"]),
                         json.dumps(baseline_recs["fastest"]),
@@ -387,9 +370,8 @@ class HistoryService:
                             is_selected_vehicle, estimated_fare, base_fare,
                             distance_charge, time_charge, minimum_fare,
                             minimum_fare_applied, minimum_fare_adjustment,
-                            demand_multiplier, demand_adjustment,
                             additional_fixed_charges, final_fare
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                         """,
                         (
                             journey_id,
@@ -404,8 +386,6 @@ class HistoryService:
                             b["minimum_fare"],
                             1 if b["minimum_fare_applied"] else 0,
                             b["minimum_fare_adjustment"],
-                            b["demand_multiplier"],
-                            b["demand_adjustment"],
                             b["additional_fixed_charges"],
                             b["final_fare"],
                         ),
@@ -424,11 +404,11 @@ class HistoryService:
                         """
                         INSERT INTO simulation_scenarios (
                             journey_id, traffic_condition, weather_condition,
-                            traffic_multiplier, weather_multiplier, demand_multiplier,
+                            traffic_multiplier, weather_multiplier,
                             baseline_duration_minutes, simulated_duration_minutes,
                             additional_delay_minutes, delay_percentage,
                             impact_summary, simulated_recommendations_json, created_at
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                         """,
                         (
                             journey_id,
@@ -436,7 +416,6 @@ class HistoryService:
                             sc["weather"],
                             mult["traffic_multiplier"],
                             mult["weather_multiplier"],
-                            mult["demand_multiplier"],
                             summary["baseline_duration_minutes"],
                             summary["simulated_duration_minutes"],
                             summary["additional_delay_minutes"],
@@ -455,10 +434,9 @@ class HistoryService:
                             INSERT INTO scenario_fare_results (
                                 scenario_id, provider, provider_model_label, vehicle,
                                 estimated_fare, base_fare, distance_charge, time_charge,
-                                minimum_fare_adjustment, demand_multiplier,
-                                demand_adjustment, additional_fixed_charges,
+                                minimum_fare_adjustment, additional_fixed_charges,
                                 final_fare, breakdown_json
-                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                             """,
                             (
                                 scenario_id,
@@ -470,8 +448,6 @@ class HistoryService:
                                 sb["distance_charge"],
                                 sb["time_charge"],
                                 sb["minimum_fare_adjustment"],
-                                sb["demand_multiplier"],
-                                sb["demand_adjustment"],
                                 sb["additional_fixed_charges"],
                                 sb["final_fare"],
                                 json.dumps(sb),
@@ -582,7 +558,6 @@ class HistoryService:
                     "distance_km": r["distance_km"],
                     "baseline_duration_minutes": r["baseline_duration_minutes"],
                     "selected_vehicle": r["selected_vehicle"],
-                    "demand_multiplier": r["demand_multiplier"],
                     "fare_model_version": r["fare_model_version"],
                     "created_at": r["created_at"],
                     "provider_fares": fares_by_journey.get(jid, []),
@@ -646,8 +621,6 @@ class HistoryService:
                             "distance_charge": sf["distance_charge"],
                             "time_charge": sf["time_charge"],
                             "minimum_fare_adjustment": sf["minimum_fare_adjustment"],
-                            "demand_multiplier": sf["demand_multiplier"],
-                            "demand_adjustment": sf["demand_adjustment"],
                             "additional_fixed_charges": sf["additional_fixed_charges"],
                             "final_fare": sf["final_fare"],
                             "breakdown": json.loads(sf["breakdown_json"]),
@@ -673,8 +646,6 @@ class HistoryService:
                 "minimum_fare": fr["minimum_fare"],
                 "minimum_fare_applied": bool(fr["minimum_fare_applied"]),
                 "minimum_fare_adjustment": fr["minimum_fare_adjustment"],
-                "demand_multiplier": fr["demand_multiplier"],
-                "demand_adjustment": fr["demand_adjustment"],
                 "additional_fixed_charges": fr["additional_fixed_charges"],
                 "final_fare": fr["final_fare"],
             }
@@ -692,7 +663,6 @@ class HistoryService:
                     "weather_condition": s["weather_condition"],
                     "traffic_multiplier": s["traffic_multiplier"],
                     "weather_multiplier": s["weather_multiplier"],
-                    "demand_multiplier": s["demand_multiplier"],
                     "baseline_duration_minutes": s["baseline_duration_minutes"],
                     "simulated_duration_minutes": s["simulated_duration_minutes"],
                     "additional_delay_minutes": s["additional_delay_minutes"],
@@ -718,7 +688,6 @@ class HistoryService:
             "distance_km": row["distance_km"],
             "baseline_duration_minutes": row["baseline_duration_minutes"],
             "selected_vehicle": row["selected_vehicle"],
-            "demand_multiplier": row["demand_multiplier"],
             "fare_model_version": row["fare_model_version"],
             "created_at": row["created_at"],
             "routes_snapshot": json.loads(row["routes_snapshot_json"]),

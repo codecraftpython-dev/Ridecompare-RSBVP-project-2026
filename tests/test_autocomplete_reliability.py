@@ -206,7 +206,7 @@ const elements = {{}};
 [
   'compare-form','pickup-input','destination-input','pickup-suggestions','destination-suggestions',
   'pickup-spinner','destination-spinner','pickup-status','destination-status','form-feedback',
-  'compare-submit-btn','compare-submit-label','demand-multiplier-range','demand-multiplier-input',
+  'compare-submit-btn','compare-submit-label',
   'fare-feedback','fare-results-subtitle','provider-cards-grid','all-combinations-section',
   'all-combinations-tbody','combinations-meta','rec-cheapest-card','rec-cheapest-badge',
   'rec-cheapest-title','rec-cheapest-meta','rec-cheapest-reason','rec-fastest-card',
@@ -217,8 +217,6 @@ const elements = {{}};
   'route-distance-value','route-duration-value','route-alternatives-bar','route-alternatives-list',
   'swap-locations-btn'
 ].forEach(id => {{ elements[id] = makeElement(id); }});
-elements['demand-multiplier-range'].value = '1.0';
-elements['demand-multiplier-input'].value = '1.0';
 elements['compare-form'].querySelector = (sel) => sel.includes(':checked') ? {{ value: 'cab' }} : null;
 elements['compare-form'].querySelectorAll = () => [];
 
@@ -311,7 +309,7 @@ const sandbox = {{
       return {{
         ok: true, status: 200,
         json: async () => ({{
-          status: 'success', currency: 'INR', journey: {{ distance_km: 231.7, duration_minutes: 250.0, demand_multiplier: 1.0 }},
+          status: 'success', currency: 'INR', journey: {{ distance_km: 231.7, duration_minutes: 250.0 }},
           results: [], by_vehicle: {{ cab: [] }},
         }}),
       }};

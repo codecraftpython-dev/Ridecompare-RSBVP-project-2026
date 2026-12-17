@@ -6,7 +6,7 @@ RideCompare is a web-based smart ride comparison platform developed as a science
 
 It uses mathematical modelling, computational thinking, route information and dynamic simulation to compare estimated ride fares across different transportation options.
 
-The platform helps users understand how distance, travel time, demand and changing transportation conditions can influence ride selection.
+The platform helps users understand how distance, travel time and changing transportation conditions can influence ride selection.
 
 > **Project Theme:** Science, Technology, and Innovation for a Sustainable & Viksit Bharat  
 > **Sub-theme:** Mathematical Modelling and Computational Thinking
@@ -86,7 +86,6 @@ Experiment with different transportation conditions:
 
 - Normal, Moderate and Heavy Traffic.
 - Clear and Rainy Weather.
-- Adjustable demand multiplier.
 
 Observe how simulated conditions affect estimated travel time and fare.
 
@@ -148,17 +147,13 @@ Time Charge = Duration × Per-minute Rate
 
 Raw Fare = Base Fare + Distance Charge + Time Charge
 
-**Fare Before Demand**
+**Fare After Minimum**
 
-Fare Before Demand = Maximum (Raw Fare, Minimum Fare)
-
-**Demand-Adjusted Fare**
-
-Demand-Adjusted Fare = Fare Before Demand × Demand Multiplier
+Fare After Minimum = Maximum (Raw Fare, Minimum Fare)
 
 **Final Estimated Fare**
 
-Final Fare = Demand-Adjusted Fare + Fixed Charges
+Final Fare = Fare After Minimum + Fixed Charges
 
 The calculation uses decimal arithmetic and rounds the final result to two decimal places.
 
@@ -174,7 +169,6 @@ Suppose the following parameters are used:
 | Duration | 20 minutes |
 | Per-minute Rate | ₹2 |
 | Minimum Fare | ₹80 |
-| Demand Multiplier | 1.2 |
 | Fixed Charges | ₹10 |
 
 Calculation:
@@ -182,8 +176,8 @@ Calculation:
 - Distance Charge = 10 × 12 = ₹120
 - Time Charge = 20 × 2 = ₹40
 - Raw Fare = 50 + 120 + 40 = ₹210
-- Demand-Adjusted Fare = 210 × 1.2 = ₹252
-- Final Estimated Fare = 252 + 10 = **₹262**
+- Fare After Minimum = max(210, 80) = ₹210
+- Final Estimated Fare = 210 + 10 = **₹220**
 
 This is an illustrative mathematical example, not an actual ride-service quotation.
 
@@ -238,16 +232,14 @@ The Dynamic Simulator allows users to examine how changing transportation condit
 |---|---|
 | Traffic | Normal, Moderate, Heavy |
 | Weather | Clear, Rainy |
-| Demand | Adjustable multiplier from 1.0x to 2.0x |
 
 ### Simulation Behaviour
 
 - Traffic conditions influence simulated travel duration.
 - Weather conditions influence simulated travel duration.
-- Demand multiplier influences estimated fare.
 - The same underlying fare calculation and recommendation methodology is maintained.
 
-The simulator uses illustrative assumptions rather than real-time traffic, weather or market-surge telemetry.
+The simulator uses illustrative assumptions rather than real-time traffic or weather telemetry.
 
 ---
 
@@ -307,9 +299,9 @@ Features include:
 - Analytical result summaries.
 - CSV export for further analysis.
 
-Baseline conditions use Normal Traffic, Clear Weather and a 1.0x demand multiplier.
+Baseline conditions use Normal Traffic and Clear Weather.
 
-Simulated conditions allow demand and environmental parameters to be changed for comparative analysis.
+Simulated conditions allow traffic and weather parameters to be changed for comparative analysis.
 
 Research experiments use stored data and do not require additional Google Maps API calls.
 
@@ -487,7 +479,7 @@ RideCompare is an educational mathematical modelling and simulation project.
 - Actual provider pricing, availability and discounts are not verified.
 - Ride booking and payment functionality are not provided.
 - Driver tracking is not provided.
-- Simulated traffic, weather and demand conditions are illustrative assumptions.
+- Simulated traffic and weather conditions are illustrative assumptions.
 - Google Maps live functionality depends on internet access, API credentials, quotas and service availability.
 - Gemini AI functionality depends on internet access and valid API configuration.
 - Offline Demo Mode uses predefined sample routes rather than live geographical routing.

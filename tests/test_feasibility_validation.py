@@ -246,7 +246,6 @@ class FeasibilityApiAndPersistenceTestCase(unittest.TestCase):
                 "distance_km": 231.7,
                 "duration_minutes": 250.0,
                 "vehicle": "cab",
-                "demand_multiplier": 1.0,
             },
         )
         self.assertEqual(cmp_cab.status_code, 200)
@@ -266,7 +265,6 @@ class FeasibilityApiAndPersistenceTestCase(unittest.TestCase):
                 "routes": [{"route_index": 0, "route_name": "Yamuna Expy", "distance_km": 231.7, "duration_minutes": 250.0}],
                 "selected_route_index": 0,
                 "vehicle": "cab",
-                "demand_multiplier": 1.0,
             },
         )
         self.assertEqual(save_cab.status_code, 201)
@@ -631,7 +629,7 @@ const elements = {{}};
 [
   'compare-form','pickup-input','destination-input','pickup-suggestions','destination-suggestions',
   'pickup-status','destination-status','form-feedback','compare-submit-btn','compare-submit-label',
-  'demand-multiplier-range','demand-multiplier-input','fare-feedback','fare-results-subtitle',
+  'fare-feedback','fare-results-subtitle',
   'provider-cards-grid','all-combinations-section','all-combinations-tbody','combinations-meta',
   'rec-cheapest-card','rec-cheapest-badge','rec-cheapest-title','rec-cheapest-meta','rec-cheapest-reason',
   'rec-fastest-card','rec-fastest-badge','rec-fastest-title','rec-fastest-meta','rec-fastest-reason',
@@ -639,8 +637,6 @@ const elements = {{}};
   'save-journey-btn','save-journey-label','save-journey-feedback','map-empty-overlay',
   'map-loading-overlay','map-error-overlay','map-error-text','route-map'
 ].forEach(id => {{ elements[id] = makeElement(id); }});
-elements['demand-multiplier-range'].value = '1.0';
-elements['demand-multiplier-input'].value = '1.0';
 elements['save-journey-btn'].disabled = true;
 
 let currentVehicle = 'bike';

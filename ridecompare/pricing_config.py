@@ -26,10 +26,6 @@ from decimal import Decimal
 CURRENCY_CODE = "INR"
 CURRENCY_SYMBOL = "₹"
 
-MIN_DEMAND_MULTIPLIER = Decimal("1.0")
-MAX_DEMAND_MULTIPLIER = Decimal("2.0")
-DEFAULT_DEMAND_MULTIPLIER = Decimal("1.0")
-
 # Centralized multi-factor recommendation weights (lower weighted score is better).
 # Configured weights: Price (50%), Travel Time (30%), Convenience/Availability (20%).
 # While verified live provider availability data is unavailable, availability ('C')

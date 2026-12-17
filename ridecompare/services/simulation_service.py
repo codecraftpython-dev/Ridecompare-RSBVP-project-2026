@@ -42,7 +42,7 @@ def _q2(value: Decimal) -> Decimal:
 
 
 class SimulationService:
-    """Models traffic, weather, and demand scenarios on top of Google route baselines."""
+    """Models traffic and weather scenarios on top of route baselines."""
 
     def __init__(
         self,
@@ -174,7 +174,6 @@ class SimulationService:
         routes: list[dict[str, Any]],
         duration_key: str,
         vehicle_id: str,
-        demand_dec: Decimal,
         active_route_index: int,
     ) -> dict[str, Any]:
         selected_vehicle_entries: list[dict[str, Any]] = []
@@ -186,7 +185,6 @@ class SimulationService:
             all_combos = self.fare_service.calculate_all_combinations(
                 distance_km=route["_distance_dec"],
                 duration_minutes=dur_val,
-                demand_multiplier=demand_dec,
                 selected_vehicle=vehicle_id,
             )
             all_combinations_by_route.append(
@@ -207,7 +205,6 @@ class SimulationService:
                     vehicle=vehicle_id,
                     distance_km=route["_distance_dec"],
                     duration_minutes=dur_val,
-                    demand_multiplier=demand_dec,
                 )
                 enriched = {
                     **fare_entry,
@@ -254,13 +251,11 @@ class SimulationService:
         vehicle: Any,
         traffic: Any = None,
         weather: Any = None,
-        demand_multiplier: Any = None,
         selected_route_index: Any = None,
     ) -> dict[str, Any]:
         """Run a baseline-vs-simulated scenario across all routes and providers."""
         try:
             validated_vehicle = self.fare_service.validate_vehicle(vehicle)
-            validated_demand = self.fare_service.validate_demand_multiplier(demand_multiplier)
         except FareValidationError as exc:
             raise SimulationValidationError(str(exc)) from exc
 
@@ -296,19 +291,16 @@ class SimulationService:
             route["additional_delay_minutes"] = float(add_delay)
             route["delay_percentage"] = float(delay_pct)
 
-        baseline_demand = Decimal("1.0")
         baseline_fares = self._build_fare_bundle(
             normalized_routes,
             duration_key="_duration_dec",
             vehicle_id=validated_vehicle,
-            demand_dec=baseline_demand,
             active_route_index=active_idx,
         )
         simulated_fares = self._build_fare_bundle(
             normalized_routes,
             duration_key="_sim_duration_dec",
             vehicle_id=validated_vehicle,
-            demand_dec=validated_demand,
             active_route_index=active_idx,
         )
 
@@ -335,12 +327,10 @@ class SimulationService:
             baseline_recommendations = self.recommendation_service.recommend(
                 routes=baseline_rec_routes,
                 vehicle=validated_vehicle,
-                demand_multiplier=baseline_demand,
             )
             simulated_recommendations = self.recommendation_service.recommend(
                 routes=simulated_rec_routes,
                 vehicle=validated_vehicle,
-                demand_multiplier=validated_demand,
             )
         except RecommendationValidationError as exc:
             raise SimulationValidationError(str(exc)) from exc
@@ -378,12 +368,11 @@ class SimulationService:
         is_baseline = (
             traffic_profile.condition_id == DEFAULT_TRAFFIC_CONDITION
             and weather_profile.condition_id == DEFAULT_WEATHER_CONDITION
-            and validated_demand == baseline_demand
         )
 
         if is_baseline:
             impact_summary = (
-                f"Baseline conditions active (Normal traffic, Clear weather, 1.0x demand) on "
+                f"Baseline conditions active (Normal traffic, Clear weather) on "
                 f"{active_route['route_name']}: {format_duration(active_route['duration_minutes'])} estimated travel time."
             )
         else:
@@ -398,8 +387,7 @@ class SimulationService:
                 f"simulated duration on {active_route['route_name']} from "
                 f"{format_duration(active_route['duration_minutes'])} to {format_duration(active_route['simulated_duration_minutes'])} "
                 f"({format_duration_delta(active_route['additional_delay_minutes'])}, +{active_route['delay_percentage']:.1f}%). "
-                f"With {float(_q2(validated_demand)):.1f}x demand, estimated {base_item['vehicle_name']} "
-                f"fares change by +{delta_range} across providers."
+                f"Estimated {base_item['vehicle_name']} fares change by +{delta_range} across providers."
             )
 
         return {
@@ -409,7 +397,6 @@ class SimulationService:
                 "traffic_label": traffic_profile.label,
                 "weather": weather_profile.condition_id,
                 "weather_label": weather_profile.label,
-                "demand_multiplier": float(_q2(validated_demand)),
                 "selected_vehicle": validated_vehicle,
                 "selected_route_index": active_idx,
                 "is_baseline": is_baseline,
@@ -420,7 +407,6 @@ class SimulationService:
                 "combined_duration_multiplier": float(
                     combined_duration_multiplier.quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
                 ),
-                "demand_multiplier": float(_q2(validated_demand)),
             },
             "additional_delay": active_route["additional_delay_minutes"],
             "additional_delay_minutes": active_route["additional_delay_minutes"],

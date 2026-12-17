@@ -46,7 +46,6 @@ def _sample_save_payload(**overrides):
         ],
         "selected_route_index": 0,
         "vehicle": "cab",
-        "demand_multiplier": 1.0,
     }
     payload.update(overrides)
     return payload
@@ -87,8 +86,14 @@ class Milestone8DatabaseAndApiTestCase(unittest.TestCase):
                 "SELECT MAX(version) FROM schema_migrations"
             ).fetchone()
             self.assertEqual(version_row[0], CURRENT_SCHEMA_VERSION)
+            self.assertEqual(CURRENT_SCHEMA_VERSION, 4)
             migs = conn.execute("SELECT version, name FROM schema_migrations ORDER BY version").fetchall()
             self.assertEqual(migs[0], (1, "m8_initial_schema"))
+
+            for tbl in ("journeys", "fare_results", "simulation_scenarios", "scenario_fare_results"):
+                cols = {row[1] for row in conn.execute(f"PRAGMA table_info({tbl})").fetchall()}
+                self.assertNotIn("demand_multiplier", cols)
+                self.assertNotIn("demand_adjustment", cols)
 
             with self.app.extensions["db_manager"].connection() as managed_conn:
                 fk_enabled = managed_conn.execute("PRAGMA foreign_keys").fetchone()[0]
@@ -107,14 +112,14 @@ class Milestone8DatabaseAndApiTestCase(unittest.TestCase):
                         vehicle, is_selected_vehicle, estimated_fare,
                         base_fare, distance_charge, time_charge,
                         minimum_fare, minimum_fare_applied, minimum_fare_adjustment,
-                        demand_multiplier, demand_adjustment, additional_fixed_charges,
+                        additional_fixed_charges,
                         final_fare
                     ) VALUES (
                         999999, 'uber', 'Uber-inspired Model',
                         'cab', 1, 100.0,
                         50.0, 30.0, 20.0,
                         75.0, 0, 0.0,
-                        1.0, 0.0, 0.0,
+                        0.0,
                         100.0
                     )
                     """
@@ -124,7 +129,7 @@ class Milestone8DatabaseAndApiTestCase(unittest.TestCase):
             "/api/history",
             json=_sample_save_payload(
                 submission_token="tok-fk-1",
-                simulation={"traffic": "heavy", "weather": "rainy", "demand_multiplier": 1.2, "is_stale": False},
+                simulation={"traffic": "heavy", "weather": "rainy", "is_stale": False},
             ),
         )
         self.assertEqual(save_resp.status_code, 201)
@@ -202,7 +207,7 @@ class Milestone8DatabaseAndApiTestCase(unittest.TestCase):
             "/api/history",
             json=_sample_save_payload(
                 submission_token="tok-stale-1",
-                simulation={"traffic": "heavy", "weather": "rainy", "demand_multiplier": 1.3, "is_stale": True},
+                simulation={"traffic": "heavy", "weather": "rainy", "is_stale": True},
             ),
         )
         self.assertEqual(stale_resp.status_code, 400)
@@ -212,7 +217,7 @@ class Milestone8DatabaseAndApiTestCase(unittest.TestCase):
             "/api/history",
             json=_sample_save_payload(
                 submission_token="tok-sim-1",
-                simulation={"traffic": "heavy", "weather": "rainy", "demand_multiplier": 1.4, "is_stale": False},
+                simulation={"traffic": "heavy", "weather": "rainy", "is_stale": False},
             ),
         )
         self.assertEqual(ok_resp.status_code, 201)
@@ -243,7 +248,7 @@ class Milestone8DatabaseAndApiTestCase(unittest.TestCase):
             _sample_save_payload(routes=[]),  # empty routes
             _sample_save_payload(selected_route_index=99),  # invalid index
             _sample_save_payload(vehicle="helicopter"),  # invalid vehicle
-            _sample_save_payload(demand_multiplier=2.5),  # invalid demand
+            _sample_save_payload(simulation={"traffic": "storm", "weather": "clear", "is_stale": False}),  # invalid traffic
         ]
         for bad_payload in cases:
             resp = self.client.post("/api/history", json=bad_payload)
@@ -254,8 +259,8 @@ class Milestone8DatabaseAndApiTestCase(unittest.TestCase):
         self.assertEqual(self.client.get("/api/history/99999").status_code, 404)
 
     def test_8_history_filtering_and_analytics_baseline_vs_simulated_separation(self) -> None:
-        # Journey 1: cab, 4.5 km, 12.0 min, 1.0x demand + HEAVY+RAINY 1.8x scenario
-        # Cab fares for 4.5km, 12min, 1.0x:
+        # Journey 1: cab, 4.5 km, 12.0 min + HEAVY+RAINY scenario
+        # Cab fares for 4.5km, 12min:
         #   uber: 50 + 54 + 24 = 128.00
         #   ola:  45 + 56.25 + 21.6 = 122.85
         #   rapido: 40 + 51.75 + 21.6 = 113.35
@@ -265,13 +270,13 @@ class Milestone8DatabaseAndApiTestCase(unittest.TestCase):
             json=_sample_save_payload(
                 submission_token="tok-ana-1",
                 vehicle="cab",
-                simulation={"traffic": "heavy", "weather": "rainy", "demand_multiplier": 1.8, "is_stale": False},
+                simulation={"traffic": "heavy", "weather": "rainy", "is_stale": False},
             ),
         )
         self.assertEqual(r1.status_code, 201)
 
-        # Journey 2: bike, 10.0 km, 20.0 min, 1.0x demand (baseline only)
-        # Bike fares for 10km, 20min, 1.0x:
+        # Journey 2: bike, 10.0 km, 20.0 min (baseline only)
+        # Bike fares for 10km, 20min:
         #   uber: 15 + 50 + 20 = 85.00
         #   ola:  12 + 55 + 18 = 85.00
         #   rapido: 10 + 50 + 16 = 76.00
@@ -285,7 +290,6 @@ class Milestone8DatabaseAndApiTestCase(unittest.TestCase):
                 routes=[{"route_index": 0, "route_name": "DND Flyway", "distance_km": 10.0, "duration_minutes": 20.0}],
                 selected_route_index=0,
                 vehicle="bike",
-                demand_multiplier=1.0,
             ),
         )
         self.assertEqual(r2.status_code, 201)
@@ -348,7 +352,6 @@ class Milestone8DatabaseAndApiTestCase(unittest.TestCase):
                 vehicle="auto",
                 routes=[{"route_index": 0, "route_name": "Route A", "distance_km": 4.0, "duration_minutes": 10.0}],
                 selected_route_index=0,
-                demand_multiplier=1.0,
             ),
         )
         self.assertEqual(a1.status_code, 201)
@@ -362,7 +365,6 @@ class Milestone8DatabaseAndApiTestCase(unittest.TestCase):
                 vehicle="auto",
                 routes=[{"route_index": 0, "route_name": "Route B", "distance_km": 6.0, "duration_minutes": 20.0}],
                 selected_route_index=0,
-                demand_multiplier=1.0,
             ),
         )
         self.assertEqual(a2.status_code, 201)
@@ -377,7 +379,6 @@ class Milestone8DatabaseAndApiTestCase(unittest.TestCase):
                 vehicle="cab",
                 routes=[{"route_index": 0, "route_name": "Route C", "distance_km": 10.0, "duration_minutes": 25.0}],
                 selected_route_index=0,
-                demand_multiplier=1.0,
             ),
         )
         self.assertEqual(c1.status_code, 201)
@@ -420,7 +421,7 @@ class Milestone8DatabaseAndApiTestCase(unittest.TestCase):
             "/api/history",
             json=_sample_save_payload(
                 submission_token="tok-restart-1",
-                simulation={"traffic": "moderate", "weather": "clear", "demand_multiplier": 1.1, "is_stale": False},
+                simulation={"traffic": "moderate", "weather": "clear", "is_stale": False},
             ),
         )
         self.assertEqual(resp.status_code, 201)
@@ -575,8 +576,6 @@ function runWithPage(elementsMap, fetchImpl) {{
     'route-map': makeElement('route-map'),
     'compare-submit-btn': makeElement('compare-submit-btn'),
     'compare-submit-label': makeElement('compare-submit-label'),
-    'demand-multiplier-range': makeElement('demand-multiplier-range', {{ value: '1.0' }}),
-    'demand-multiplier-input': makeElement('demand-multiplier-input', {{ value: '1.0' }}),
     'sim-traffic-select': makeElement('sim-traffic-select', {{ value: 'normal' }}),
     'sim-weather-select': makeElement('sim-weather-select', {{ value: 'clear' }}),
     'sim-run-btn': makeElement('sim-run-btn'),
@@ -594,9 +593,9 @@ function runWithPage(elementsMap, fetchImpl) {{
   const cmpPayload = {{
     status: 'success',
     currency: 'INR',
-    journey: {{ distance_km: 4.5, duration_minutes: 12.0, demand_multiplier: 1.0 }},
+    journey: {{ distance_km: 4.5, duration_minutes: 12.0 }},
     by_vehicle: {{ cab: [] }},
-    results: [{{ provider: 'uber', provider_model_label: 'Uber', vehicle: 'cab', vehicle_name: 'Cab', breakdown: {{ base_fare: 50, distance_charge: 54, time_charge: 24, minimum_fare_applied: false, minimum_fare_adjustment: 0, demand_multiplier: 1, demand_adjustment: 0, additional_fixed_charges: 0, final_fare: 128 }} }}],
+    results: [{{ provider: 'uber', provider_model_label: 'Uber', vehicle: 'cab', vehicle_name: 'Cab', breakdown: {{ base_fare: 50, distance_charge: 54, time_charge: 24, minimum_fare_applied: false, minimum_fare_adjustment: 0, fare_after_minimum: 128, additional_fixed_charges: 0, final_fare: 128 }} }}],
   }};
   const recPayload = {{
     status: 'success',
@@ -659,7 +658,7 @@ function runWithPage(elementsMap, fetchImpl) {{
           journeys: [{{
             id: 7, pickup_name: 'CP', destination_name: 'IG', route_name: 'Janpath',
             distance_km: 4.5, baseline_duration_minutes: 12.0, selected_vehicle: 'cab', vehicle_name: 'Cab',
-            demand_multiplier: 1.0, created_at: '2026-12-15T10:00:00Z', scenario_count: 0,
+            created_at: '2026-12-15T10:00:00Z', scenario_count: 0,
             provider_fares: [{{ provider_name: 'Rapido', final_fare: 113.35 }}],
             cheapest: {{ provider_name: 'Rapido', estimated_fare: 113.35 }},
             fastest: {{ route_name: 'Janpath', duration_minutes: 12 }},
